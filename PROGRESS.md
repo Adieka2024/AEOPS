@@ -28,7 +28,10 @@ Real root-cause correlation across logs/metrics/traces; Kubernetes, GitLab, Azur
 - No per-user or per-resource authorisation: any logged-in user can aim a plugin at anything its credentials and the allowed roots reach. No login rate limiting; no JWT revocation (12 h); the UI token is in localStorage; WebSocket token is in the URL.
 - A failed execute still offers a revert (for AWS "start" that means stopping an instance that may have been running).
 - AWS verify after a reboot fails if the alarm has not cleared yet; the keyword router over-selects on ambiguous words.
-- `deliver=branch` commits the workspace copy of the file (includes uncommitted local edits to it). Git operations honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled; custom filters are not).
+- `deliver=branch` and `deliver=pr` refuse a working tree with uncommitted changes to tracked files (and re-check at execution), so what is published equals the approved diff. Git operations honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled; custom filters are not).
+- A deactivated or de-permissioned plugin cannot revert either (fail closed): if that happens after an execute, the change stays applied and must be undone by hand. Deliberate trade-off.
+- The ci plugin treats a non-zero local pytest exit as reproduction; when both logs list failing test ids they must overlap, otherwise it refuses. Syntax errors have no ids and rely on the non-zero exit.
+- Permission grants only ever narrow on restart (a renamed permission loses its grant); the old-vocabulary translation happened once, in the migration, for built-in plugins only.
 - Full original file content is kept as the revert action (large data in state). Recalled knowledge saves scrubbed user text.
 - Second parallel approval clicked immediately returns 409; the WebSocket re-emits pending approval events after each decision.
 - Evidence files (logs, `fix.patch`) are kept indefinitely.

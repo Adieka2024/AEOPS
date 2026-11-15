@@ -58,7 +58,8 @@ def _ignore(directory: str, names: list[str]) -> list[str]:
     skip = []
     for n in names:
         p = Path(directory) / n
-        if n in _SKIP_NAMES or p.is_symlink() or any(fnmatch.fnmatch(n, g) for g in _SECRET_GLOBS):
+        secret = any(fnmatch.fnmatch(n, g) for g in _SECRET_GLOBS) and not n.endswith(".py")
+        if n in _SKIP_NAMES or p.is_symlink() or secret:  # .py files (credentials.py) are source
             skip.append(n)
     return skip
 
@@ -289,3 +290,8 @@ def commit_to_new_branch(
 def delete_branch(repo: Path, branch: str) -> None:
     if branch_exists(repo, branch):
         _git(repo, "branch", "-D", branch)
+
+
+def is_dirty(repo: Path) -> bool:
+    """Uncommitted changes to tracked files (a published change must equal what was approved)."""
+    return bool(_git(repo, "status", "--porcelain", "--untracked-files=no").strip())

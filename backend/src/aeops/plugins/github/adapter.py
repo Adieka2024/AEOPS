@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from aeops.errors import MissingCredential, ProposalRefused
 from aeops.plugins.base import (
     Diagnosis,
@@ -25,6 +27,10 @@ from aeops.plugins.github.rest import GitHubApi, RestError, split_repo
 from aeops.plugins.registry import load_manifest
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
+_DIRTY = (
+    "your working tree has uncommitted changes to tracked files: commit or stash them first, "
+    "so what is published equals the diff you approve"
+)
 
 
 def _norm_path(p: str) -> str:
@@ -230,6 +236,8 @@ class GitHubAdapter:
                 raise ProposalRefused(
                     "deliver=branch needs a git repository with at least one commit"
                 )
+            if tools.is_dirty(repo):
+                raise ProposalRefused(_DIRTY)
             branch = f"aeops/{ctx.thread_id[:8]}"
             if tools.branch_exists(repo, branch):
                 raise ProposalRefused(f"branch {branch} already exists")
@@ -279,6 +287,8 @@ class GitHubAdapter:
             raise ProposalRefused(
                 "add credential GITHUB_TOKEN for this plugin to open pull requests"
             ) from None
+        if tools.is_dirty(repo):
+            raise ProposalRefused(_DIRTY)
         head = tools._git(repo, "rev-parse", "HEAD").strip()
         try:
             if not api.commit_exists(owner, name, head):
@@ -304,8 +314,11 @@ class GitHubAdapter:
         api.create_branch(owner, name, pr["branch"], pr["head_sha"])
         try:
             return self._finish_pr(api, owner, name, proposal, pr)
-        except RestError:
-            api.delete_branch(owner, name, pr["branch"])  # undo our own half-finished publish
+        except (RestError, httpx.HTTPError):
+            try:
+                api.delete_branch(owner, name, pr["branch"])  # undo our own half-finished publish
+            except (RestError, httpx.HTTPError):
+                pass  # best effort; the revert card and the audit log still show what happened
             raise
 
     def _finish_pr(
@@ -338,6 +351,12 @@ class GitHubAdapter:
         ws = self._workspace(ctx)
         (ws / proposal.payload["file"]).write_text(proposal.payload["content"])
         patch = ctx.write_artifact("fix.patch", proposal.diff_or_command)
+        if (proposal.payload.get("pr") or proposal.payload.get("branch")) and tools.is_dirty(
+            Path(ctx.target["repo"]).resolve()
+        ):
+            return ExecResult(
+                ok=False, detail="working tree changed after approval; nothing was published"
+            )
         if proposal.payload.get("pr"):
             code, _ = tools.run_pytest(ws)  # validate BEFORE anything is published
             if code != 0:
@@ -348,6 +367,8 @@ class GitHubAdapter:
                 detail = self._publish(ctx, proposal)
             except RestError as exc:
                 return ExecResult(ok=False, detail=str(exc))
+            except httpx.HTTPError as exc:
+                return ExecResult(ok=False, detail=f"network error: {type(exc).__name__}")
             return ExecResult(ok=True, detail=detail, output_ref=patch)
         branch = proposal.payload.get("branch")
         if branch:

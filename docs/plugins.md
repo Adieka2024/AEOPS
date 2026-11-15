@@ -44,7 +44,7 @@ AEOps will run; it does not limit the credential.** Use a least-privilege creden
 patch (guardrails: no tests/protected paths, 80 lines max, no secrets). Revert restores the original.
 `deliver=branch` also commits to a new local branch (hooks disabled); `deliver=pr` opens a **draft**
 pull request over REST after the tests pass on the copy (needs `GITHUB_TOKEN` with Contents and Pull
-requests read+write; the remote must have your local HEAD). Revert closes the PR and deletes the
+requests read+write; the remote must have your local HEAD; the working tree must have no uncommitted changes to tracked files). Revert closes the PR and deletes the
 branch, and refuses if the PR was merged. Writes `fix.patch`, which stays after the workspace is deleted.
 
 **ci** - target `{repo, ci_run | ci_repo[,ci_run_id] | ci_log | ci_log_text, ...}`. Reads the failed job log

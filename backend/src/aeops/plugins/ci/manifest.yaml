@@ -2,7 +2,7 @@ name: ci
 version: 0.1.0
 description: "Failed GitHub Actions runs: read the job log, reproduce locally, fix pytest/syntax failures"
 adapter: aeops.plugins.ci.adapter:CiAdapter
-keywords: [github actions, workflow, workflows, pipeline, ci, ci/cd, actions run, build failed, job failed]
+keywords: [github actions, workflow, workflows, ci, ci/cd, actions run, ci pipeline, failed run]
 required_credentials: []
 optional_credentials: [GITHUB_TOKEN]
 permissions_requested: [read:ci_logs, read:repo, write:workspace, write:branch, write:pr]

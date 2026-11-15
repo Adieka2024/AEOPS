@@ -115,3 +115,11 @@ def test_repository_hooks_are_never_run(env):
     start(deliver="branch")
     graph.invoke(Command(resume=YES), cfg)
     assert not marker.exists()
+
+
+def test_branch_delivery_refuses_uncommitted_changes(env):
+    repo, _, graph, cfg, start = env
+    (repo / "stats.py").write_text((repo / "stats.py").read_text() + "\n# uncommitted\n")
+    r = start(deliver="branch")
+    assert "__interrupt__" not in r and any("uncommitted changes" in x for x in r["replies"])
+    assert git(repo, "branch", "--list", "aeops/*").strip() == ""

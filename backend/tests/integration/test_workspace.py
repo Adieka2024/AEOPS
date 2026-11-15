@@ -113,11 +113,14 @@ def test_workspace_copy_leaves_out_symlinks_secrets_and_junk(tmp_path):
     (repo / ".env.production").write_text("X=canary")
     (repo / "server.pem").write_text("-----BEGIN PRIVATE KEY-----")
     (repo / "id_rsa").write_text("canary-key")
+    (repo / "credentials.py").write_text("USER = 1\n")  # source code, not a secret file
+    (repo / "credentials.json").write_text("{}")
     (repo / "node_modules").mkdir()
     (repo / "node_modules" / "big.js").write_text("x")
     ws = tools.make_workspace(repo, tmp_path / "ws")
     names = {p.name for p in ws.rglob("*")}
-    assert {"stats.py", "test_stats.py", "conftest.py"} <= names
+    assert {"stats.py", "test_stats.py", "conftest.py", "credentials.py"} <= names
+    assert "credentials.json" not in names
     assert not names & {
         "innocent_link.txt",
         "dir_link",

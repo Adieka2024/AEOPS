@@ -369,6 +369,8 @@ def test_non_https_api_url_is_refused():
         ("CI is red and tests are failing", ["ci"]),
         ("the build failed in CI after my push", ["ci"]),
         ("the ci/cd pipeline is broken", ["ci"]),
+        ("there is a bug in my data pipeline code", ["github"]),
+        ("the ci pipeline failed on main", ["ci"]),
         ("there is a bug in my code", ["github"]),
         ("pytest fails locally on my function", ["github"]),
     ],
@@ -391,3 +393,18 @@ def test_ci_log_path_outside_allowed_roots_is_refused_by_the_api(make_api, tmp_p
     }
     r = api.c.post("/api/sessions", json=body, headers=h)
     assert r.status_code == 403 and "ci_log" in r.text
+
+
+def test_a_different_local_failure_is_not_treated_as_a_reproduction(tmp_path):
+    _, _, _, _, start = make(tmp_path)
+    other = PYTEST_LOG.replace("test_stats.py::test_average", "test_elsewhere.py::test_other")
+    r = start(ci_log_text=other)
+    assert "__interrupt__" not in r
+    assert any("different test fails" in x and "no fix is proposed" in x for x in r["replies"])
+
+
+def test_failed_test_ids_ignore_runner_paths_and_reasons():
+    ids = logs.failed_test_ids(
+        "FAILED tests/unit/test_a.py::test_x[param-1] - AssertionError: no\nFAILED test_b.py::test_y"
+    )
+    assert ids == {"test_a.py::test_x[param-1]", "test_b.py::test_y"}

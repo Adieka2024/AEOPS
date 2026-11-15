@@ -1,4 +1,5 @@
 # ruff: noqa: E501
+import json
 from pathlib import Path
 
 from alembic.config import Config
@@ -87,43 +88,62 @@ def test_sync_seeds_untrusted_plugins_as_available_and_db_state_wins_on_restart(
     assert reg2.is_enabled("a") and reg2.granted("a") == {"read:x"}
 
 
-def test_rows_from_the_old_permission_vocabulary_keep_an_active_plugin_working(tmp_path):
-    from aeops.persistence.db import migrate
-    from aeops.persistence.models import PluginRow
+def test_migration_translates_old_builtin_permissions_once(tmp_path):
+    url = f"sqlite:///{tmp_path / 'v.db'}"
+    cfg = alembic_cfg(url)
+    command.upgrade(cfg, "6c7af0be1f8b")
+    eng = make_engine(url)
+    with eng.begin() as c:
+        for name, perms, enabled in (
+            ("github", '["repo:read", "repo:write-temp-clone"]', 1),
+            ("aws", '["ec2:Describe*", "ec2:StartInstances"]', 0),
+            ("custom", '["thing:read"]', 1),
+        ):
+            c.execute(
+                text(
+                    "INSERT INTO plugins (name, keywords, required_credentials, permissions, enabled, version) "
+                    f"VALUES ('{name}', '[]', '[]', '{perms}', {enabled}, '0.1')"
+                )
+            )
+    command.upgrade(cfg, "head")
+    with eng.connect() as c:
+        got = {
+            r[0]: json.loads(r[1])
+            for r in c.execute(text("SELECT name, granted_permissions FROM plugins"))
+        }
+    assert got["github"] == [
+        "read:repo",
+        "write:workspace",
+        "write:branch",
+    ]  # old capabilities, new names
+    assert "write:ec2.start" in got["aws"] and "write:pr" not in got["github"]  # nothing extra
+    assert got["custom"] == ["thing:read"]  # unknown plugins are left to the intersect-only sync
 
-    url = f"sqlite:///{tmp_path / 'o.db'}"
+
+def test_sync_never_widens_a_grant_a_renamed_permission_loses_its_grant(tmp_path):
+    from aeops.persistence.db import migrate
+
+    url = f"sqlite:///{tmp_path / 'r.db'}"
     migrate(url)
     sf = make_session_factory(make_engine(url))
-    with sf.begin() as s:  # what the migration leaves behind for a plugin that was enabled before
-        s.add(
-            PluginRow(
-                name="fake",
-                keywords=[],
-                required_credentials=[],
-                permissions=["repo:read"],
-                enabled=True,
-                version="0.1",
-                installed=True,
-                permissions_reviewed=True,
-                granted_permissions=["repo:read"],
-            )
-        )
-        s.add(
-            PluginRow(
-                name="off",
-                keywords=[],
-                required_credentials=[],
-                permissions=["old:x"],
-                enabled=False,
-                version="0.1",
-                installed=True,
-                permissions_reviewed=True,
-                granted_permissions=["old:x"],
-            )
-        )
     reg = PluginRegistry()
-    reg.register(FakePlugin(perms=["read:x", "write:y"]), enabled=False)
-    reg.register(FakePlugin(name="off", keywords=["o"], perms=["read:z"]), enabled=False)
+    reg.register(FakePlugin(name="p", keywords=["p"], perms=["read:x", "write:y"]), enabled=False)
     sync_plugins(sf, reg)
-    assert reg.is_enabled("fake") and reg.granted("fake") == {"read:x", "write:y"}
-    assert not reg.is_enabled("off") and reg.granted("off") == set()  # inactive: nothing granted
+    install_plugin(sf, "p")
+    grant_permissions(sf, reg, "p", ["read:x"])  # an admin granted read only
+    record_validation(sf, "p", True, "")
+    activate_plugin(sf, reg, "p", [])
+    renamed = (
+        PluginRegistry()
+    )  # the plugin's next version renames read:x -> read:z (and keeps write:y)
+    renamed.register(
+        FakePlugin(name="p", keywords=["p"], perms=["read:z", "write:y"]), enabled=False
+    )
+    sync_plugins(sf, renamed)
+    assert renamed.granted("p") == set()  # NOT widened to everything requested
+    sync_plugins(sf, renamed)  # and stays that way on every later start
+    assert renamed.granted("p") == set()
+    with sf() as s:
+        from aeops.persistence.models import PluginRow
+
+        assert s.get(PluginRow, "p").granted_permissions == []

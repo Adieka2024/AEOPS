@@ -114,6 +114,14 @@ def path_candidates(text: str) -> list[str]:
     return found
 
 
+def failed_test_ids(text: str) -> set[str]:
+    """`file.py::test_name` for each `FAILED path/file.py::test_name - ...` line (path-independent)."""
+    ids = set()
+    for m in re.finditer(r"FAILED\s+(\S+?)::(\S+)", text):
+        ids.add(f"{m.group(1).replace(chr(92), '/').rsplit('/', 1)[-1]}::{m.group(2)}")
+    return ids
+
+
 def classify(segment: str) -> tuple[str, bool, str]:
     for name, patterns, can_fix, adv in _KINDS:
         if any(re.search(p, segment, re.I | re.M) for p in patterns):

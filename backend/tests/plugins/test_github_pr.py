@@ -304,3 +304,49 @@ def test_a_failure_halfway_through_publishing_removes_the_branch_it_created(tmp_
     graph.invoke(Command(resume=YES), cfg)
     assert "aeops/abcdef12" not in gh.refs and gh.prs == []  # nothing left behind
     assert ("DELETE", "/repos/o/r/git/refs/heads/aeops/abcdef12") in [(c[0], c[1]) for c in gh.log]
+
+
+def commit_all(repo, msg):
+    for a in (
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg],
+    ):
+        subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
+
+
+def test_uncommitted_edits_are_refused_so_the_pr_equals_the_approved_diff(tmp_path):
+    repo, head, gh, rt, graph, cfg, start = setup(tmp_path)
+    (repo / "stats.py").write_text((repo / "stats.py").read_text() + "\n# uncommitted note\n")
+    r = start()
+    assert "__interrupt__" not in r and any("uncommitted changes" in x for x in r["replies"])
+    assert gh.mutations == []
+
+
+def test_a_tracked_file_edited_after_approval_stops_publishing(tmp_path):
+    repo, head, gh, rt, graph, cfg, start = setup(tmp_path)
+    (repo / "README.md").write_text("docs\n")
+    commit_all(repo, "docs")
+    start()
+    (repo / "README.md").write_text(
+        "docs edited after the card was shown\n"
+    )  # not in the fingerprint
+    r = graph.invoke(Command(resume=YES), cfg)
+    assert gh.mutations == [] and gh.prs == []
+    assert (
+        r["__interrupt__"][0].value["kind"] == "revert"
+    )  # execution failed: undo offered, nothing published
+
+
+def test_transport_errors_midway_also_remove_the_branch(tmp_path):
+    repo, head, gh, rt, graph, cfg, start = setup(tmp_path)
+    orig = gh.handler
+
+    def flaky(req):
+        if req.method == "PUT":
+            raise httpx.ConnectTimeout("boom")
+        return orig(req)
+
+    gh.handler = flaky
+    start()
+    graph.invoke(Command(resume=YES), cfg)
+    assert "aeops/abcdef12" not in gh.refs  # cleaned up even though the error was not a RestError

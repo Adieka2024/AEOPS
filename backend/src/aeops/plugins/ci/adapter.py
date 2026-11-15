@@ -204,13 +204,28 @@ class CiAdapter(GitHubAdapter):
                     "checkout. Not reproducible here (flaky test, environment, or another commit)."
                 ),
             )
+        ci_ids = logs.failed_test_ids(logs.clean(raw))
+        local_ids = logs.failed_test_ids((ctx.artifact_dir() / "reproduce.txt").read_text())
+        if ci_ids and local_ids and not ci_ids & local_ids:
+            return Diagnosis(
+                plugin=self.name,
+                healthy=True,
+                evidence_ref=evidence,
+                data=info,
+                summary=(
+                    f"CI failed {', '.join(sorted(ci_ids)[:3])} but locally a different test "
+                    f"fails ({', '.join(sorted(local_ids)[:3])}). Not the same failure, so no "
+                    "fix is proposed."
+                ),
+            )
+        same = "the same failing test reproduces" if ci_ids & local_ids else "a failure reproduces"
         target = self._pick_file(ws, analysis, local_tail)
         return Diagnosis(
             plugin=self.name,
             healthy=False,
             evidence_ref=evidence,
             summary=(
-                f"CI failed in {step} ({analysis.kind}) and the failure reproduces locally. "
+                f"CI failed in {step} ({analysis.kind}) and {same} locally. "
                 f"Likely culprit: {target}."
             ),
             data={
