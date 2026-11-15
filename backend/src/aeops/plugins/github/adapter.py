@@ -52,19 +52,29 @@ def _parse_json(text: str) -> dict[str, Any] | None:
 
 
 class GitHubAdapter:
-    def __init__(self, scope: str = "scoped") -> None:
-        """scope: "scoped" (tests + what they import) or "repo" (every .py file; coarser)."""
-        self.manifest: Manifest = load_manifest(MANIFEST)
+    def __init__(
+        self,
+        scope: str = "scoped",
+        manifest_path: Path = MANIFEST,
+        workspace: str = "workspace",
+    ) -> None:
+        """scope: "scoped" (tests + what they import) or "repo" (every .py file; coarser).
+
+        ``manifest_path`` and ``workspace`` let a derived plugin (CI) keep its own identity and its
+        own workspace directory, so two plugins never share state.
+        """
+        self.manifest: Manifest = load_manifest(manifest_path)
+        self.name = self.manifest.name
         self.scope = scope
+        self._ws_name = workspace
 
     # -- helpers ---------------------------------------------------------------------
     @staticmethod
     def _repo(state: dict[str, Any]) -> Path:
         return Path(state["target"]["repo"]).resolve()
 
-    @staticmethod
-    def _workspace(ctx: Any) -> Path:
-        return ctx.artifact_dir() / "workspace"
+    def _workspace(self, ctx: Any) -> Path:
+        return ctx.artifact_dir() / self._ws_name
 
     def tools(self) -> list[ToolSpec]:
         return [
@@ -109,7 +119,7 @@ class GitHubAdapter:
         repo = self._repo(state)
         if self.scope == "repo":
             return tools.fingerprint_repo(repo)
-        gh = state.get("plugin_context", {}).get("github", {})
+        gh = state.get("plugin_context", {}).get(self.name, {})
         target = (gh.get("diagnosis") or {}).get("data", {}).get("target_file")
         return tools.fingerprint_scoped(repo, [target] if target else None)
 

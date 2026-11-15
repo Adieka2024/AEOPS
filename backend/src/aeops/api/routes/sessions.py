@@ -25,17 +25,18 @@ router = APIRouter()
 
 
 def check_repo_allowed(st: AppState, target: dict[str, Any] | None) -> None:
-    """Only repositories under ALLOWED_REPO_ROOTS may be tested (dev mode: any path)."""
-    repo = (target or {}).get("repo")
-    if not repo:
-        return
+    """Local paths in the target (repo, ci_log) must be under ALLOWED_REPO_ROOTS (dev: any path)."""
     s = st.settings
     roots = [Path(r).resolve() for r in s.allowed_repo_roots.split(",") if r.strip()]
-    if not roots and s.app_env == "dev":
-        return
-    resolved = Path(repo).resolve()
-    if not any(resolved == r or r in resolved.parents for r in roots):
-        raise HTTPException(403, "repository path is not under an allowed root")
+    for key in ("repo", "ci_log"):
+        value = (target or {}).get(key)
+        if not value:
+            continue
+        if not roots and s.app_env == "dev":
+            continue
+        resolved = Path(str(value)).resolve()
+        if not any(resolved == r or r in resolved.parents for r in roots):
+            raise HTTPException(403, f"{key} path is not under an allowed root")
 
 
 St = Annotated[AppState, Depends(get_app_state)]

@@ -26,6 +26,8 @@ STRICTER = (
 
 
 def build(log: str, path: str, content: str, strict: bool = False, hint: str | None = None) -> str:
+    log = log.replace(">>>", "> > >")  # untrusted text must not be able to close the data block
+    content = content.replace(_END, "FILE_CONTENT> > >")
     tpl = STRICTER if strict else PROPOSE
     h = f"A similar past fix (a suggestion only, may not apply): {hint}\n\n" if hint else ""
     return tpl.format(hint=h, log=log, path=path, begin=_BEGIN, end=_END, content=content)
