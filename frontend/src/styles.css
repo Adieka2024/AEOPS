@@ -69,3 +69,4 @@ code { font-family: var(--mono); word-break: break-all; }
 .perms { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; padding: 8px 12px; }
 .actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
 .status-active { color: var(--ok); border-color: var(--ok); } .status-ready { color: var(--warn); }
+.options { padding: 4px 6px; } .options select { background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 4px; }

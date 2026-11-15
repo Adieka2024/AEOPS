@@ -9,6 +9,9 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [text, setText] = useState("");
   const [repo, setRepo] = useState("");
+  const [ci, setCi] = useState("");
+  const [deliver, setDeliver] = useState("");
+  const [prRepo, setPrRepo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [firstMessage, setFirstMessage] = useState<{ id: string; text: string } | null>(null);
@@ -33,6 +36,15 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
   const approvals = pendingAll.filter((i): i is ApprovalPayload => i.type === "approval_required");
   const status = detail?.session.status;
 
+  const buildTarget = () => {
+    const t: Record<string, string> = {};
+    if (repo) t.repo = repo;
+    if (ci) t[/^https?:/.test(ci) ? "ci_run" : "ci_log"] = ci;
+    if (deliver) t.deliver = deliver;
+    if (deliver === "pr" && prRepo) t.pr_repo = prRepo;
+    return Object.keys(t).length ? t : null;
+  };
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
@@ -42,7 +54,7 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
       if (!threadId) {
         const r = await api<{ thread_id: string }>("/sessions", {
           method: "POST",
-          body: JSON.stringify({ message: text, target: repo ? { repo } : null }),
+          body: JSON.stringify({ message: text, target: buildTarget() }),
         });
         setFirstMessage({ id: r.thread_id, text });
         onCreated(r.thread_id);
@@ -101,6 +113,23 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
       </div>
       <div className="composer-wrap">
         <form className="composer" onSubmit={send}>
+          {!threadId && (
+            <details className="options">
+              <summary className="muted">Options</summary>
+              <input className="repo" aria-label="CI run URL or log file" placeholder="CI run URL or log file (CI problems)" value={ci} onChange={(e) => setCi(e.target.value)} />
+              <label className="muted">
+                Deliver the fix as{" "}
+                <select aria-label="deliver" value={deliver} onChange={(e) => setDeliver(e.target.value)}>
+                  <option value="">patch file only</option>
+                  <option value="branch">local branch</option>
+                  <option value="pr">draft pull request</option>
+                </select>
+              </label>
+              {deliver === "pr" && (
+                <input className="repo" aria-label="pull request repository" placeholder="owner/repo to open the draft PR on" value={prRepo} onChange={(e) => setPrRepo(e.target.value)} />
+              )}
+            </details>
+          )}
           {!threadId && (
             <input className="repo" aria-label="repository path" placeholder="Repository path (GitHub problems only)" value={repo} onChange={(e) => setRepo(e.target.value)} />
           )}

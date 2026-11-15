@@ -2,81 +2,34 @@
 
 Last updated: 2026-11-15
 
-## Phase status
-| Phase | Status |
-|---|---|
-| P0 Bootstrap | done |
-| P1 State, registry, router, intent, planner | done |
-| P2 Gate, plugin graph, engine | done; safety suite green |
-| P3 GitHub plugin, demo repo, CLI | done; TC1-TC5 in tests/plugins/test_github.py |
-| P4 Persistence, audit | done; restart-while-waiting test passes |
-| P5 API + WebSocket | done; 401/403/409/410 + WS tests |
-| P6 Web UI | done; 7 Vitest tests; flow checked by hand in a browser at 375 and 1280 px incl. refresh with a pending approval |
-| P7 Secrets | done; canary test; Vault tested only against a fake client |
-| P8 LLM tiers + knowledge | done with HashEmbedder in tests |
-| P9 AWS plugin | done on moto |
-| P10 Database plugin | done; verified against a real local PostgreSQL 18 cluster |
-| Commit-time validation (research contribution) | done; tests in tests/integration/test_engine.py |
-| P11 Parallel stages, resource locks, branch delivery | done (tests/integration/test_parallel.py, test_github_branch.py); GitHub PR opening NOT done |
-| P12 Evaluation | harness + 4-fault results done (docs/evaluation.md); SWE-bench subset and real-model runs NOT done |
-| P13 Docker/deploy hardening | NOT done (no Docker daemon available during development) |
+## What exists (see docs/architecture.md for the vision-to-code map)
+Engine, shared workflow and gates, commit-time validation, plugins **github, ci, aws, database**, plugin
+lifecycle (install -> credentials -> permissions -> validate -> activate) with trusted discovery and
+framework-enforced permissions, ephemeral workspaces, knowledge records (fix, incident, dependency map),
+findings passed between plugin stages, branch and draft-PR delivery, SQLite persistence + audit, REST +
+WebSocket API, React UI, CLI, secret providers (Vault / encrypted file / env), evaluation harness.
+
+## Verification state (be honest in the report)
+- Verified here: offline test suite (`make check`), sandbox on macOS, real local git, real PostgreSQL 18, moto for AWS, the UI by hand in a browser (desktop width), evaluation numbers unchanged after every stage.
+- NOT verified: the live GitHub API (CI log fetch and the PR flow use mocks written from the REST docs; API version header `2026-03-10` is taken from the docs), a real LLM, a real Vault server, real AWS, Docker/Compose, Linux `bwrap` sandbox, CI on a remote (there is no remote), fastembed.
 
 ## Decisions (newest first)
-- 2026-11-15: removed automatic verify retries (a retry reused stale diagnosis and could lose the original state); failed verify goes to the revert gate. Deviates from blueprint FR7 "limited retries" on purpose.
-- 2026-11-15: database diagnosis uses read-only sessions and a single-SELECT validator (found by review: stacked statements in target.query could write before approval).
-- 2026-11-15: approvals are bound to a proposal digest + state fingerprint, re-checked at execute (research contribution, docs/research.md).
-- 2026-11-15: parallel stages deferred; multi-plugin plans run one plugin per stage in default order.
-- 2026-11-15: build_plugin_graph lives in plugins/graph.py so base.py stays contracts-only for mypy.
-- 2026-11-15: GitHub plugin edits a per-session workspace copy and writes fix.patch; the user's checkout is never edited.
-- 2026-11-15: decisions are written by the framework's record node after resume (single write path).
-- 2026-11-15: uv + Python 3.12; embeddings behind an interface (hash fake in tests); fastembed optional.
+- Plugins are discovered from folders; adding one needs no edit elsewhere. Programmatic `register()` is a trusted path that grants everything; the API lifecycle is strict; `BOOTSTRAP_PLUGINS` seeds active plugins on first start; the CLI activates all.
+- Permission checks are enforced by the framework and re-checked at execute/revert; revoke/deactivate voids open approvals. A grant is not a credential limit.
+- Workspaces are deleted when a session is terminal (never while waiting); `fix.patch` and logs stay; copies exclude symlinks and secret files.
+- PRs go over REST only (no git push, token never near git); tests run before publishing; drafts only; merged PRs are never reverted.
+- No automatic verify retries; failed verify -> revert gate. Approvals are bound to digest + fingerprint + expiry + plugin status + grant.
+- Approval stays mandatory for every action (stricter than the vision's "dangerous only").
 
-## Review fixes done (2026-11-15)
-Sandboxed repo tests (macOS verified), repo allow-list, production config guard, encrypted file
-secret store, no in-memory credential storage in production, approval expiry, patch guardrails,
-recall off by default, UI restyled (sidebar, centred conversation, rounded composer; checked by hand at desktop and 375 px).
-Later the same day: robust model-output parsing, typed confirmation for high-risk approvals, FR1-FR13
-named tests (tests/test_requirements.py), scoped GitHub fingerprint, 10-fault evaluation with a false-void
-metric, branch delivery (real git, hooks disabled), parallel stages with resource locks (engine, planner, API, CLI, UI).
-Still NOT done: opening a GitHub PR, real Vault/Docker/real-LLM/real-AWS runs, Linux bwrap verification,
-Playwright end-to-end, automatic workspace deletion, the long-term vision (docs/vision.md).
+## Not done
+Real root-cause correlation across logs/metrics/traces; Kubernetes, GitLab, Azure, GCP, Terraform, Jenkins, Mongo/Redis, Datadog, Slack, security and docs plugins; architecture summaries and service relationships in the knowledge layer; static analysis / security scans in validation; a marketplace; Playwright end-to-end; automatic artifact retention; per-user authorisation.
 
-## Full-code review (2026-11-15) - fixed
-A failing or raising `verify` now offers the revert (it used to abort the run with the change applied); a raising
-`revert` is reported instead of crashing; AWS alarms are scoped to the target instance (an unrelated alarm used
-to propose a reboot); opening a port to 0.0.0.0/0 is high risk; log masking no longer decrypts the secret file for
-every log record; "don't fix, just diagnose" is no longer read as a fix request; `aeops create-user` added (there was
-no way to create a non-admin login); sessions left "running" by a crash are reconciled at startup.
-
-## Known issues / not verified (found in the review, NOT fixed)
-- No per-user or per-resource authorisation: any logged-in user can point any plugin at any repo path under the allowed roots, any AWS instance or any table the plugin credentials can reach.
-- No login rate limiting or lockout; no JWT revocation (12 h); WebSocket token is in the URL; the token is kept in localStorage.
-- The admin password in the environment is only used when the admin row does not exist yet; changing it later has no effect.
-- A failed *execute* still offers a revert, which for AWS "start" means stopping an instance that may have been running already. The card shows it, but it is a poor default.
-- AWS verify after a reboot fails immediately if the alarm has not cleared yet (alarms lag); the keyword router over-selects plugins on ambiguous words (index, table, test, instance).
-- `deliver=branch` commits the whole workspace copy of the file, which includes any uncommitted local edits to that file.
-- The GitHub workspace copies the whole repository (including any .env or large files) under artifacts/ and nothing deletes it; no retention policy.
-- Full original file content is stored in the ledger/checkpoint as the revert action (large data in state).
-- Token usage in the audit log is cumulative per process, not per run. Recalled-fix store (off by default) saves raw user text.
-- Second parallel approval clicked immediately returns 409; WebSocket re-emits still-pending approval events after each decision.
-- Database revert drops the aeops-named index by name even if it pre-existed; blocker query text can appear on the card.
-- Session `mode` is derived from per-plugin follow-ups; the global `mode` key is no longer written by plugins.
-- Git operations for `deliver=branch` honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled, but custom filters are not): only use it on repositories you trust.
-- Deciding a second parallel card while the first decision's run is still active returns 409; retry after the first run settles.
-- Three local commits lack the Co-Authored-By trailer (history not rewritten).
-- Scoped GitHub fingerprints resolve dotted, relative and src/-layout imports and always include the target file; dynamic imports (importlib, plugins loaded by name) are not followed.
-- Not verified: real LLM path (no API key), fastembed model download, real Vault server, real AWS account, Docker Compose (no Docker daemon), Playwright end-to-end (not written).
-- Fault coverage in eval is small (4 faults) and model-free; see docs/evaluation.md limits.
-- GitHub plugin copies and runs pytest on a user-supplied path: only expose the API to trusted users, or add an allow-list of repo roots.
-- JWT secret and admin password default to dev values: set them in `.env` for anything shared.
-- Database `cancel` only helps for running statements, not idle-in-transaction sessions (documented in docs/plugins.md).
-
-- Blueprint section 18 asks for a test named after each of FR1-FR13: NOT done (behaviour is covered by differently named tests).
-- Repo is local only: no GitHub remote, no CI run, no branch protection.
-- Commit-time validation has prior art (arXiv:2607.10487, abstract read only); see docs/research.md.
-
-## Next steps (suggested owners in CONTRIBUTING.md)
-1. Real-model runs and a SWE-bench Lite subset (needs an API key and budget).
-2. Parallel stages with resource locks (design in docs/research.md section 7).
-3. Docker Compose + production profile; Playwright happy path; CI on a Postgres service.
-4. Literature review to finish docs/research.md section 3.
+## Known issues
+- No per-user or per-resource authorisation: any logged-in user can aim a plugin at anything its credentials and the allowed roots reach. No login rate limiting; no JWT revocation (12 h); the UI token is in localStorage; WebSocket token is in the URL.
+- A failed execute still offers a revert (for AWS "start" that means stopping an instance that may have been running).
+- AWS verify after a reboot fails if the alarm has not cleared yet; the keyword router over-selects on ambiguous words.
+- `deliver=branch` commits the workspace copy of the file (includes uncommitted local edits to it). Git operations honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled; custom filters are not).
+- Full original file content is kept as the revert action (large data in state). Recalled knowledge saves scrubbed user text.
+- Second parallel approval clicked immediately returns 409; the WebSocket re-emits pending approval events after each decision.
+- Evidence files (logs, `fix.patch`) are kept indefinitely.
+- Three early local commits lack the Co-Authored-By trailer.

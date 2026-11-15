@@ -38,8 +38,9 @@ Design: docs/architecture.md. Research framing: docs/research.md. API: docs/api.
    `artifacts/<thread_id>/`; state keeps the path. Test output is cut to the last 3000 chars.
 6. Secrets only via `ToolContext.secret()`. Never in state, prompts, logs, exceptions, fixtures or
    test output (tests/safety/test_secret_canary.py).
-7. `core/` never names a plugin. A new plugin = folder + `manifest.yaml` + adapter + one line in
-   `app.build_registry`. If you need to edit `core/` for a plugin, the design is wrong.
+7. `core/` never names a plugin. A new plugin = ONE folder (`manifest.yaml` with `adapter:` +
+   `adapter.py`); discovery finds it. No edit to `app.py`, `core/` or the API. If you need one, the
+   design is wrong (the `ci` plugin is the reference example).
 8. Tools that change anything call `ctx.require_approval("execute"|"revert")` first (defence in depth).
 9. Out of scope: Kubernetes, multi-tenant hosting, billing, running without approval,
    terminating cloud resources.
@@ -53,6 +54,23 @@ Design: docs/architecture.md. Research framing: docs/research.md. API: docs/api.
   (from `backend/`), one migration per PR, never edit a merged migration. Update docs/database.md.
 - UI: `frontend/src/components` (plain CSS modules, no UI kit, no state library). Keep copy plain
   and factual; no decorative emojis or marketing wording.
+
+## Vision architecture rules (docs/vision.md, docs/architecture.md)
+- No capability by default: a plugin runs only if it is **active** and its `read:*` permissions are
+  granted; proposing/executing/reverting needs the proposal's `write:*` grants. These checks live in
+  `plugins/graph.py` (framework), never in adapters. Revoking a grant or deactivating a plugin must
+  void open approvals (tests/safety/test_permissions.py). A grant limits what AEOps runs, not what the
+  credential can do; say so in docs.
+- Plugin discovery imports code: only built-in plugins and `PLUGIN_DIRS` (operator-trusted). "Install"
+  over the API only changes the state of a discovered plugin; there is no upload path.
+- Workspaces are ephemeral: delete them only when the whole session is terminal (`plugins/workspace.py`),
+  never while it waits. Workspace copies must exclude symlinks and secret files. `fix.patch` is the
+  deliverable that remains.
+- Knowledge records are written only if something reads them (fix, incident, dependency_map) and are
+  scrubbed of secrets first. Recalled text and other plugins' findings enter prompts as delimited,
+  untrusted data and never skip the gate.
+- Pull requests go over REST (`plugins/github/rest.py`): no `git push`, no token near a git process,
+  tests run before anything is published, drafts only, revert never touches a merged PR.
 
 ## Conventions
 Python 3.12, full type hints, Pydantic v2 at boundaries, ruff (100 cols), mypy strict on `core/` and

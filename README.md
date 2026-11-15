@@ -40,7 +40,8 @@ They cannot build their own approval step. Full diagrams: [docs/architecture.md]
 
 | Plugin | Diagnoses | Actions (each with a stored undo) |
 |---|---|---|
-| github | runs pytest on a throwaway copy of the repo | patch one file (undo: restore original) |
+| github | runs pytest in a sandboxed throwaway copy of the repo | patch one file (undo: restore original); optionally commit it to a local branch or open a **draft pull request** (undo: close it) |
+| ci | reads a failed GitHub Actions run (API or log file), reproduces it locally | same as github, for reproducible pytest/syntax failures; other failures get advice only |
 | aws | EC2 state, CloudWatch alarms, one security-group rule | start instance (stop), restore ingress rule (revoke), reboot (`not_revertible`). Terminate is never offered |
 | database | blocking sessions, sequential scans of a named query (PostgreSQL) | create index (drop it), cancel blocking statement (`not_revertible`) |
 
@@ -57,7 +58,7 @@ make demo-cli     # fixes the planted bug in the demo repo from the terminal
 Run the web app (two terminals):
 
 ```bash
-cd backend && APP_ENV=dev ADMIN_PASSWORD=choose-one JWT_SECRET=$(openssl rand -hex 32) \
+cd backend && BOOTSTRAP_PLUGINS=github APP_ENV=dev ADMIN_PASSWORD=choose-one JWT_SECRET=$(openssl rand -hex 32) \
   ALLOWED_REPO_ROOTS=$PWD/tests/fixtures uv run uvicorn aeops.api.main:create_app --factory --port 8000
 cd frontend && npm run dev          # http://localhost:5173, proxies /api to :8000
 ```
@@ -76,6 +77,29 @@ describe the problem. Without an API key a deterministic fake model is used; it 
 bug. Set `LLM_PROVIDER=anthropic` (or `openai`) plus the key in `.env` to use a real model.
 
 Reproduce the evaluation: `make eval` (writes `eval/results/*.csv`).
+
+## Plugin lifecycle (nothing is active by default)
+
+A plugin must be **installed -> given credentials -> granted permissions -> validated -> activated**
+(Plugins page, admin only). Permissions are `read:*` (diagnose) and `write:*` (actions); AEOps will
+only run what is granted, and revoking a grant or deactivating a plugin voids any open approval. A
+grant does not limit the credential itself: give each plugin least-privilege credentials too.
+Plugins are discovered from folders (`manifest.yaml` + adapter) in the package and in `PLUGIN_DIRS`
+(trusted directories only). For a quick local start set `BOOTSTRAP_PLUGINS=github` (or `github,ci`);
+the CLI activates every plugin because it runs as you.
+
+## GitHub Actions and pull requests
+
+```bash
+# a failed CI run (needs the GITHUB_TOKEN credential on the ci plugin; read access is enough)
+target = {"repo": "/path/to/checkout", "ci_run": "https://github.com/OWNER/REPO/actions/runs/123"}
+# or offline: {"repo": ..., "ci_log": "/path/to/job.log"}  (path must be under ALLOWED_REPO_ROOTS)
+# deliver as a draft PR (token needs Contents and Pull requests read+write): add
+#   "deliver": "pr", "pr_repo": "OWNER/REPO"
+```
+The failure must reproduce locally at the run's commit, otherwise no fix is proposed. Not verified
+against the live GitHub API (no token or failed run was available); the client is tested against a
+mock written from GitHub's REST docs.
 
 ## Delivery and parallel stages
 
@@ -117,7 +141,8 @@ Copy `.env.example` to `.env`. Never commit `.env`. Important keys: `LLM_PROVIDE
 backend/src/aeops/
   core/         state, intent, router, planner, engine        (never names a plugin)
   plugins/      base.py contracts, graph.py shared workflow + gates, context.py ToolContext,
-                ledger.py, registry.py, github/ aws/ database/
+                registry.py (lifecycle state), discovery.py, workspace.py, ledger.py,
+                github/ ci/ aws/ database/  (one folder each)
   persistence/  SQLAlchemy models, repos, sessions (TTL), SqliteSaver checkpointer
   api/          FastAPI app, routes, auth (bcrypt+JWT), runner, WebSocket hub
   llm/          small/large tiers, offline fake, small-tier router classifier
