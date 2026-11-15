@@ -44,7 +44,7 @@ class Runner:
             result = self.graph.invoke(payload, cfg)
             pcx = result.get("plugin_context", {})
             fixed = any(v.get("mode") == "fix" for v in pcx.values())
-            mode = "fix" if fixed else result.get("mode")
+            mode = "fix" if fixed or result.get("mode") == "fix" else None  # None: keep current
             usage = getattr(self.rt.llm, "token_usage", lambda: {})()
             if usage.get("input", 0) + usage.get("output", 0) > 0:
                 self.rt.audit.append(thread_id, "token_usage", usage)

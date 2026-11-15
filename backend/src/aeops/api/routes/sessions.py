@@ -19,6 +19,7 @@ from aeops.api.deps import (
 )
 from aeops.api.runner import Busy
 from aeops.api.schemas import DecisionIn, MessageIn, SessionIn
+from aeops.core.intent import detect_mode
 
 router = APIRouter()
 
@@ -99,6 +100,8 @@ def post_message(
         for i in pending_interrupts(st, thread_id)
         if i.get("type") == "followup_required"
     ]
+    if detect_mode(body.message) == "fix":
+        st.sessions.set_status(thread_id, row.status, "fix")
     resume = {i: body.message for i in followups} if followups else body.message
     bg.add_task(st.runner.run, thread_id, st.runner.resume_command(resume))
     return {"status": "running"}
