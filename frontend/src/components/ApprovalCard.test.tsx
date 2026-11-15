@@ -46,3 +46,19 @@ test("buttons are disabled while a decision is in flight", () => {
   expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
 });
+
+test("high-risk approval is disabled until the confirmation code is typed", async () => {
+  const onDecide = vi.fn();
+  render(<ApprovalCard payload={{ ...base, risk_level: "high", action_id: "abc123def456" }} onDecide={onDecide} />);
+  const approve = screen.getByRole("button", { name: "Approve" });
+  expect(approve).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("confirmation code"), "wrong");
+  expect(approve).toBeDisabled();
+  await userEvent.clear(screen.getByLabelText("confirmation code"));
+  await userEvent.type(screen.getByLabelText("confirmation code"), "def456");
+  expect(approve).toBeEnabled();
+  await userEvent.click(approve);
+  expect(onDecide).toHaveBeenCalledWith("approve", "def456");
+  await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+  expect(onDecide).toHaveBeenLastCalledWith("reject", undefined);
+});

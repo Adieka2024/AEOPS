@@ -217,3 +217,32 @@ def test_repo_outside_allowed_roots_is_refused(make_api, tmp_path):
         headers=h,
     )
     assert r.status_code == 202
+
+
+def test_high_risk_approval_needs_the_confirmation_code(make_api):
+    from aeops.plugins.registry import PluginRegistry
+    from tests.helpers import FakePlugin
+
+    class Risky(FakePlugin):
+        def propose(self, ctx, diagnosis):
+            p = super().propose(ctx, diagnosis)
+            return p.model_copy(
+                update={"risk_level": "high", "revertible": False, "revert_action": None}
+            )
+
+    reg = PluginRegistry()
+    fake = Risky()
+    reg.register(fake)
+    api = make_api(reg)
+    fake.rt = api.st.rt
+    h = api.login("alice", "pw")
+    tid = start(api, h, "fix my widget")
+    aid = api.c.get(f"/api/sessions/{tid}", headers=h).json()["pending_interrupt"]["action_id"]
+
+    def post(confirm):
+        body = {"action_id": aid, "kind": "execute", "decision": "approve", "confirm": confirm}
+        return api.c.post(f"/api/sessions/{tid}/decisions", json=body, headers=h)
+
+    assert post(None).status_code == 422 and post("nope").status_code == 422
+    assert fake.executes == 0
+    assert post(aid[-6:]).status_code == 202 and fake.executes == 1

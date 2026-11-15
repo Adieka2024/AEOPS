@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ApprovalPayload } from "../types";
 import { DiffView } from "./DiffView";
 import styles from "./ApprovalCard.module.css";
@@ -5,11 +6,14 @@ import styles from "./ApprovalCard.module.css";
 interface Props {
   payload: ApprovalPayload;
   busy?: boolean;
-  onDecide: (decision: "approve" | "reject") => void;
+  onDecide: (decision: "approve" | "reject", confirm?: string) => void;
 }
 
 /** Approve and Reject only. There is deliberately no auto-approve option anywhere. */
 export function ApprovalCard({ payload: p, busy = false, onDecide }: Props) {
+  const [typed, setTyped] = useState("");
+  const code = p.action_id.slice(-6);
+  const needsConfirm = p.risk_level === "high";
   return (
     <section className={styles.card} aria-label="approval request" role="region">
       <header className={styles.head}>
@@ -32,8 +36,24 @@ export function ApprovalCard({ payload: p, busy = false, onDecide }: Props) {
         {p.revertible ? "Can be undone (revert stored)" : "Cannot be undone (not_revertible)"}
       </p>
       <DiffView text={p.diff_or_command} />
+      {needsConfirm && (
+        <label className={styles.confirm}>
+          High-risk action. Type <code>{code}</code> to enable Approve.
+          <input
+            className="plain"
+            aria-label="confirmation code"
+            value={typed}
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value.trim())}
+          />
+        </label>
+      )}
       <div className={styles.actions}>
-        <button className={styles.approve} disabled={busy} onClick={() => onDecide("approve")}>
+        <button
+          className={styles.approve}
+          disabled={busy || (needsConfirm && typed !== code)}
+          onClick={() => onDecide("approve", needsConfirm ? typed : undefined)}
+        >
           Approve
         </button>
         <button className={styles.reject} disabled={busy} onClick={() => onDecide("reject")}>

@@ -118,6 +118,12 @@ def post_decision(
             raise HTTPException(409, "that approval is not the pending one")
         if st.ledger.decision(body.action_id, body.kind) is not None:
             raise HTTPException(409, "already decided")
+        if (
+            pending.get("risk_level") == "high"
+            and body.decision == "approve"
+            and body.confirm != body.action_id[-6:]
+        ):
+            raise HTTPException(422, "high-risk action: type the confirmation code on the card")
     except HTTPException:
         st.runner.release(thread_id)  # release the claim we just took
         raise

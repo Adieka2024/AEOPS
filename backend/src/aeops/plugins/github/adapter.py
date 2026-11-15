@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from aeops.errors import ProposalRefused
 from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
 from aeops.plugins.github import prompts, tools
 from aeops.plugins.github.guardrails import check_patch
@@ -16,15 +17,30 @@ from aeops.plugins.registry import load_manifest
 MANIFEST = Path(__file__).parent / "manifest.yaml"
 
 
+def _norm_path(p: str) -> str:
+    p = p.strip().replace("\\", "/")
+    for prefix in ("a/", "b/", "./"):
+        if p.startswith(prefix):
+            p = p[len(prefix) :]
+    return p
+
+
 def _parse_json(text: str) -> dict[str, Any] | None:
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        return None
-    try:
-        data = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) and {"file", "content"} <= data.keys() else None
+    """Tolerate code fences, prose around the JSON and content given as a list of lines."""
+    text = re.sub(r"```(?:json)?", "", text)
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r"\{", text):
+        try:
+            obj, _ = decoder.raw_decode(text[m.start() :])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and {"file", "content"} <= obj.keys():
+            if isinstance(obj["content"], list):
+                obj["content"] = "\n".join(str(x) for x in obj["content"]) + "\n"
+            if not isinstance(obj["content"], str) or not isinstance(obj["file"], str):
+                return None
+            return obj
+    return None
 
 
 class GitHubAdapter:
@@ -99,11 +115,15 @@ class GitHubAdapter:
             )
         if reply is None:
             raise ValueError("model did not return valid JSON")
-        if reply["file"] != target:
-            raise ValueError("model changed a different file than requested")
+        if _norm_path(reply["file"]) != target:
+            raise ProposalRefused(f"model edited {reply['file']!r} instead of {target!r}")
         new = str(reply["content"])
         if new.strip() == original.strip():
             return None
+        if len(new) < 0.4 * len(original):
+            raise ProposalRefused("model output looks truncated (much shorter than the file)")
+        if original.endswith("\n") and not new.endswith("\n"):
+            new += "\n"
         diff = "".join(
             difflib.unified_diff(
                 original.splitlines(True), new.splitlines(True), f"a/{target}", f"b/{target}"

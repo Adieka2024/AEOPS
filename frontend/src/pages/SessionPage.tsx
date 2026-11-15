@@ -56,13 +56,13 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
     }
   };
 
-  const decide = async (card: ApprovalPayload, decision: "approve" | "reject") => {
+  const decide = async (card: ApprovalPayload, decision: "approve" | "reject", confirm?: string) => {
     setBusy(true);
     setError("");
     try {
       await api(`/sessions/${threadId}/decisions`, {
         method: "POST",
-        body: JSON.stringify({ action_id: card.action_id, kind: card.kind, decision }),
+        body: JSON.stringify({ action_id: card.action_id, kind: card.kind, decision, confirm }),
       });
     } catch (err) {
       setError(String(err));
@@ -93,7 +93,7 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
         <MessageList userMessage={firstMessage?.id === threadId ? firstMessage.text : null} events={events} />
         {pending?.type === "approval_required" && (
           <div className="pinned">
-            <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d) => decide(pending as ApprovalPayload, d)} />
+            <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d, c) => decide(pending as ApprovalPayload, d, c)} />
           </div>
         )}
         {error && <p role="alert" className="bad">{error}</p>}

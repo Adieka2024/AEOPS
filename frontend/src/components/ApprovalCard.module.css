@@ -12,3 +12,4 @@
 .actions button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); font-size: .95rem; background: var(--surface); color: var(--fg); }
 .approve { background: var(--accent) !important; color: var(--accent-fg) !important; border-color: var(--accent) !important; }
 .reject:hover { border-color: var(--bad) !important; color: var(--bad) !important; }
+.confirm { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; margin: 8px 0; }

@@ -28,3 +28,4 @@ class DecisionIn(BaseModel):
     action_id: str
     kind: Literal["execute", "revert"]
     decision: Literal["approve", "reject"]
+    confirm: str | None = None  # high-risk approvals: last 6 characters of action_id
