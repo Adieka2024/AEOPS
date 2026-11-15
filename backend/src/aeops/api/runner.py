@@ -10,6 +10,7 @@ from langgraph.types import Command
 from aeops.errors import AeopsError
 from aeops.persistence.sessions import SessionRepo
 from aeops.plugins.context import Runtime
+from aeops.plugins.workspace import cleanup_session
 
 
 class Busy(Exception):
@@ -31,6 +32,13 @@ class Runner:
     def release(self, thread_id: str) -> None:
         with self._lock:
             self._active.discard(thread_id)
+
+    def _cleanup(self, thread_id: str) -> None:
+        """Only called when the whole session is terminal, never per plugin or while waiting."""
+        try:
+            cleanup_session(self.rt.artifacts_dir, thread_id)
+        except OSError:
+            self.rt.audit.append(thread_id, "cleanup_failed", {})
 
     def is_active(self, thread_id: str) -> bool:
         return thread_id in self._active
@@ -60,16 +68,19 @@ class Runner:
                 for text in result.get("replies", []):
                     ev.emit(thread_id, "reply", {"text": text})
                 self.sessions.set_status(thread_id, "done", mode)
+                self._cleanup(thread_id)
                 ev.emit(thread_id, "closed", {"status": "done"})
         except AeopsError as exc:
             self.rt.audit.append(thread_id, "error", {"type": type(exc).__name__})
             ev.emit(thread_id, "error", {"code": type(exc).__name__, "message": str(exc)})
             self.sessions.set_status(thread_id, "failed")
+            self._cleanup(thread_id)
             ev.emit(thread_id, "closed", {"status": "failed"})
         except Exception as exc:  # never leak internals or secrets to clients
             self.rt.audit.append(thread_id, "error", {"type": type(exc).__name__})
             ev.emit(thread_id, "error", {"code": "internal", "message": "internal error"})
             self.sessions.set_status(thread_id, "failed")
+            self._cleanup(thread_id)
             ev.emit(thread_id, "closed", {"status": "failed"})
         finally:
             with self._lock:

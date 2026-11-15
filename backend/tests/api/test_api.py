@@ -182,8 +182,10 @@ def test_demo_walkthrough_over_http_with_github_plugin(make_api, demo_repo):
     assert "stats.py" in card["description"]
     decide(api, h, tid, card["action_id"])
     assert api.c.get(f"/api/sessions/{tid}", headers=h).json()["session"]["status"] == "done"
-    ws = api.tmp / "artifacts" / tid / "workspace" / "stats.py"
-    assert "/ (len(items) + 1)" not in ws.read_text()
+    art = api.tmp / "artifacts" / tid
+    assert not (art / "workspace").exists()  # ephemeral: the repository copy is deleted
+    patch = (art / "fix.patch").read_text()  # the deliverable that remains
+    assert "-    return sum(items) / (len(items) + 1)" in patch
     assert (demo_repo / "stats.py").read_text().count("(len(items) + 1)") == 1  # checkout untouched
 
 

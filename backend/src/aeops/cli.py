@@ -12,6 +12,7 @@ from langgraph.types import Command
 
 from aeops.app import build_runtime
 from aeops.core.engine import build_engine
+from aeops.plugins.workspace import cleanup_session
 
 
 def render_card(p: dict[str, Any]) -> str:
@@ -37,6 +38,7 @@ def drive(
     ask: Callable[[str], str],
     say: Callable[[str], None],
     user_id: int = 1,
+    cleanup: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     cfg = {"configurable": {"thread_id": thread_id}}
     result = graph.invoke(first, cfg)
@@ -57,6 +59,8 @@ def drive(
         result = graph.invoke(Command(resume=resume), cfg)
     for line in result.get("replies", []):
         say(line)
+    if cleanup is not None:
+        cleanup(thread_id)  # the run is over: delete the workspace copies, keep patch and logs
     return result
 
 
@@ -78,6 +82,7 @@ def chat(repo: str, message: str | None = None) -> None:
         },
         ask=input,
         say=print,
+        cleanup=lambda t: cleanup_session(rt.artifacts_dir, t),
     )
 
 

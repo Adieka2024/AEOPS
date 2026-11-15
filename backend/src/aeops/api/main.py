@@ -35,6 +35,7 @@ from aeops.persistence.repos import SqlAudit, SqlLedger, UserRepo, sync_plugins
 from aeops.persistence.sessions import SessionRepo
 from aeops.plugins.context import Runtime
 from aeops.plugins.registry import PluginRegistry
+from aeops.plugins.workspace import cleanup_session
 
 
 def check_production_config(s: Settings) -> None:
@@ -113,6 +114,15 @@ def reconcile_sessions(state: AppState) -> int:
     return fixed
 
 
+def sweep_workspaces(state: AppState) -> int:
+    """Delete leftover workspaces of finished sessions (crash before cleanup). Waiting and running
+    sessions are never touched: a paused approval needs its workspace after a restart."""
+    removed = 0
+    for tid in state.sessions.ids_with_status(("done", "failed", "expired")):
+        removed += cleanup_session(state.rt.artifacts_dir, tid)
+    return removed
+
+
 def create_app(
     settings: Settings | None = None, registry: PluginRegistry | None = None, llm: Any = None
 ) -> FastAPI:
@@ -123,6 +133,7 @@ def create_app(
         state.hub.loop = asyncio.get_running_loop()
         state.sessions.sweep_expired()
         reconcile_sessions(state)
+        sweep_workspaces(state)
         yield
 
     app = FastAPI(title="AEOps", lifespan=lifespan)

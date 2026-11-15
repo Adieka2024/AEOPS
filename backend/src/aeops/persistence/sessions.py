@@ -68,6 +68,12 @@ class SessionRepo:
                 s.scalars(select(SessionRow.thread_id).where(SessionRow.status == "running"))
             )
 
+    def ids_with_status(self, statuses: tuple[str, ...]) -> list[str]:
+        with self.sf() as s:
+            return list(
+                s.scalars(select(SessionRow.thread_id).where(SessionRow.status.in_(statuses)))
+            )
+
     def sweep_expired(self) -> int:
         with self.sf.begin() as s:
             res = s.execute(

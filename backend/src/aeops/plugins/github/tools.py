@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import hashlib
 import re
 import shutil
@@ -35,13 +36,42 @@ def is_helper(rel: str) -> bool:
     )
 
 
+_SKIP_NAMES = {".git", "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules"}
+_SECRET_GLOBS = (
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "id_rsa*",
+    "id_ed25519*",
+    "*.p12",
+    "*.pfx",
+    "credentials*",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+)
+
+
+def _ignore(directory: str, names: list[str]) -> list[str]:
+    """Never copy symlinks (their targets may be outside the repo), secrets or build junk."""
+    skip = []
+    for n in names:
+        p = Path(directory) / n
+        if n in _SKIP_NAMES or p.is_symlink() or any(fnmatch.fnmatch(n, g) for g in _SECRET_GLOBS):
+            skip.append(n)
+    return skip
+
+
 def make_workspace(repo: Path, dest: Path) -> Path:
-    """Throwaway copy of the repo; the user's checkout is never edited."""
+    """Throwaway copy of the repo; the user's checkout is never edited.
+
+    The copy leaves out symlinks, `.env`-style files and keys: the workspace is readable by the
+    sandboxed test run and its output can reach the model prompt.
+    """
     if dest.exists():
         shutil.rmtree(dest)
-    shutil.copytree(
-        repo, dest, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", ".venv")
-    )
+    shutil.copytree(repo, dest, ignore=_ignore, symlinks=True)
     return dest
 
 
