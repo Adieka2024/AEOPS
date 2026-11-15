@@ -17,7 +17,15 @@ from typing import Any
 import psycopg
 from psycopg import sql
 
-from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
+from aeops.plugins.base import (
+    Diagnosis,
+    ExecResult,
+    Manifest,
+    Proposal,
+    ToolSpec,
+    ValidationResult,
+    VerifyResult,
+)
 from aeops.plugins.registry import load_manifest
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
@@ -80,6 +88,40 @@ class DatabaseAdapter:
     def __init__(self) -> None:
         self.manifest: Manifest = load_manifest(MANIFEST)
 
+    def tools(self) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                name="blocking_sessions",
+                description="pg_blocking_pids / pg_stat_activity",
+                permission="read:database",
+            ),
+            ToolSpec(
+                name="explain",
+                description="EXPLAIN a single SELECT (read-only session)",
+                permission="read:database",
+            ),
+            ToolSpec(
+                name="create_index",
+                description="CREATE INDEX CONCURRENTLY",
+                permission="write:index.create",
+                mutating=True,
+            ),
+            ToolSpec(
+                name="cancel_backend",
+                description="pg_cancel_backend",
+                permission="write:backend.cancel",
+                mutating=True,
+            ),
+        ]
+
+    def validate(self, ctx: Any) -> ValidationResult:
+        try:
+            with _connect(ctx) as conn:  # read-only session
+                conn.execute("SELECT 1")
+        except Exception as exc:  # noqa: BLE001
+            return ValidationResult(ok=False, detail=type(exc).__name__)
+        return ValidationResult(ok=True)
+
     def resources(self, target: dict[str, Any]) -> list[str]:
         m = re.search(r"(?i)\bfrom\s+([a-z_][a-z0-9_]*)", target.get("query") or "")
         return [f"table:{m.group(1).lower()}"] if m else ["db"]
@@ -131,6 +173,7 @@ class DatabaseAdapter:
                 resources=[f"pg_backend:{b['pid']}"],
                 revert_action=None,
                 revertible=False,  # a cancelled statement cannot be un-cancelled
+                permissions=["write:backend.cancel"],
                 payload={"op": "cancel", "pid": b["pid"]},
             )
         if d["seq_scan"]:
@@ -144,6 +187,7 @@ class DatabaseAdapter:
                 resources=[f"table:{table}"],
                 revert_action={"op": "drop_index", "name": name},
                 revertible=True,
+                permissions=["write:index.create"],
                 payload={
                     "op": "create_index",
                     "name": name,

@@ -14,7 +14,15 @@ from typing import Any
 
 import boto3
 
-from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
+from aeops.plugins.base import (
+    Diagnosis,
+    ExecResult,
+    Manifest,
+    Proposal,
+    ToolSpec,
+    ValidationResult,
+    VerifyResult,
+)
 from aeops.plugins.registry import load_manifest
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
@@ -63,6 +71,43 @@ class AwsAdapter:
     @staticmethod
     def _t(state: dict[str, Any]) -> dict[str, Any]:
         return dict(state.get("target", {}))
+
+    def tools(self) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                name="describe_instance", description="EC2 instance state", permission="read:ec2"
+            ),
+            ToolSpec(
+                name="describe_alarms",
+                description="CloudWatch alarms on the instance",
+                permission="read:cloudwatch",
+            ),
+            ToolSpec(
+                name="start_instance",
+                description="Start a stopped instance",
+                permission="write:ec2.start",
+                mutating=True,
+            ),
+            ToolSpec(
+                name="reboot_instance",
+                description="Reboot an instance",
+                permission="write:ec2.reboot",
+                mutating=True,
+            ),
+            ToolSpec(
+                name="authorize_ingress",
+                description="Add one ingress rule",
+                permission="write:sg.ingress",
+                mutating=True,
+            ),
+        ]
+
+    def validate(self, ctx: Any) -> ValidationResult:
+        try:  # read-only call; only the error TYPE is reported
+            _client(ctx, {}, "ec2").describe_regions(RegionNames=["us-east-1"])
+        except Exception as exc:  # noqa: BLE001
+            return ValidationResult(ok=False, detail=type(exc).__name__)
+        return ValidationResult(ok=True)
 
     def resources(self, target: dict[str, Any]) -> list[str]:
         out = [f"ec2:{target['instance_id']}"] if target.get("instance_id") else []
@@ -139,6 +184,7 @@ class AwsAdapter:
                 resources=[f"ec2:{iid}"],
                 revert_action={"op": "stop", "instance_id": iid},
                 revertible=True,
+                permissions=["write:ec2.start"],
                 payload={"op": "start", "instance_id": iid},
             )
         if not d["rule_ok"]:
@@ -153,6 +199,7 @@ class AwsAdapter:
                 resources=[f"sg:{rule['group_id']}"],
                 revert_action={"op": "revoke", "rule": rule},
                 revertible=True,
+                permissions=["write:sg.ingress"],
                 payload={"op": "authorize", "rule": rule},
             )
         if d["alarms"]:
@@ -164,6 +211,7 @@ class AwsAdapter:
                 resources=[f"ec2:{iid}"],
                 revert_action=None,
                 revertible=False,  # a reboot cannot be undone
+                permissions=["write:ec2.reboot"],
                 payload={"op": "reboot", "instance_id": iid},
             )
         return None

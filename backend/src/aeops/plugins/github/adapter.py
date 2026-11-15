@@ -9,7 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from aeops.errors import ProposalRefused
-from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
+from aeops.plugins.base import (
+    Diagnosis,
+    ExecResult,
+    Manifest,
+    Proposal,
+    ToolSpec,
+    ValidationResult,
+    VerifyResult,
+)
 from aeops.plugins.github import prompts, tools
 from aeops.plugins.github.guardrails import check_patch
 from aeops.plugins.registry import load_manifest
@@ -57,6 +65,39 @@ class GitHubAdapter:
     @staticmethod
     def _workspace(ctx: Any) -> Path:
         return ctx.artifact_dir() / "workspace"
+
+    def tools(self) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                name="run_tests", description="pytest in a sandboxed copy", permission="read:repo"
+            ),
+            ToolSpec(
+                name="patch_file",
+                description="Patch one file in the workspace copy",
+                permission="write:workspace",
+                mutating=True,
+            ),
+            ToolSpec(
+                name="commit_branch",
+                description="Commit the fix to a new local branch",
+                permission="write:branch",
+                mutating=True,
+            ),
+        ]
+
+    def validate(self, ctx: Any) -> ValidationResult:
+        import shutil
+        import tempfile
+
+        from aeops.plugins.github.sandbox import SandboxUnavailable, wrap_command
+
+        try:
+            if not shutil.which("git"):
+                return ValidationResult(ok=False, detail="git not found")
+            wrap_command(["true"], Path(tempfile.gettempdir()))  # raises if no sandbox
+        except SandboxUnavailable:
+            return ValidationResult(ok=False, detail="no sandbox available")
+        return ValidationResult(ok=True)
 
     def resources(self, target: dict[str, Any]) -> list[str]:
         return [f"repo:{Path(target['repo']).resolve()}"] if target.get("repo") else []
@@ -162,6 +203,7 @@ class GitHubAdapter:
             resources=[f"repo:{target}"],
             revert_action={"file": target, "original_content": original, "branch": branch},
             revertible=True,
+            permissions=["write:workspace"] + (["write:branch"] if branch else []),
             payload={"file": target, "content": new, "branch": branch},
         )
 

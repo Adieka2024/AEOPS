@@ -1,6 +1,9 @@
 name: github
 version: 0.1.0
+description: "Failing tests in a Python repository: diagnose, patch a copy, verify, deliver"
+adapter: aeops.plugins.github.adapter:GitHubAdapter
 keywords: [bug, code, repo, repository, pytest, test, tests, failing, traceback, exception, git, commit, function, script]
+exclude_keywords: [github actions, workflow, workflows, pipeline, ci, ci/cd, actions run, build failed]
 required_credentials: []
-permissions_requested: [repo:read, repo:write-temp-clone]
+permissions_requested: [read:repo, write:workspace, write:branch]
 default_order: 1

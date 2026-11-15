@@ -101,12 +101,16 @@ def test_fr10_retrieves_similar_past_incidents_and_passes_a_summary_on():
 
 def test_fr11_enable_a_plugin_and_add_its_credentials_through_the_api(make_api):
     reg = PluginRegistry()
-    reg.register(FakePlugin(creds=["API_KEY"]), enabled=False)
+    reg.register(FakePlugin(creds=["API_KEY"], perms=["read:x"]), enabled=False)
     api = make_api(reg)
     admin = api.login("admin", "adminpw")
-    assert api.c.post("/api/plugins/fake/enable", headers=admin).json()["enabled"] is True
-    r = api.c.put("/api/plugins/fake/credentials", json={"API_KEY": "v-12345"}, headers=admin)
+    base = "/api/plugins/fake"
+    assert api.c.post(f"{base}/install", headers=admin).json()["status"] == "needs_credentials"
+    r = api.c.put(f"{base}/credentials", json={"API_KEY": "v-12345"}, headers=admin)
     assert r.json() == {"set": ["API_KEY"]}
+    api.c.put(f"{base}/permissions", json={"granted": ["read:x"]}, headers=admin)
+    api.c.post(f"{base}/validate", headers=admin)
+    assert api.c.post(f"{base}/enable", headers=admin).json()["status"] == "active"
 
 
 def test_fr12_history_and_audit_log_are_viewable(make_api):

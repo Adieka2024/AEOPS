@@ -60,6 +60,16 @@ def build_plugin_graph(
 
     # ---- nodes -------------------------------------------------------------------------
     def preflight(state: EngineState) -> dict[str, Any]:
+        blocked = None
+        if not rt.registry.is_enabled(name):
+            blocked = f"plugin {name} is not active"
+        else:
+            lacking = rt.registry.missing_permissions(name, "read")
+            if lacking:
+                blocked = f"plugin {name} lacks permission(s): {', '.join(lacking)}"
+        if blocked:
+            rt.audit.append(state["thread_id"], "plugin_blocked", {"plugin": name, "why": blocked})
+            return {**upd(blocked=True), "replies": reply(blocked)}
         missing = [c for c in adapter.manifest.required_credentials if not rt.secrets.get(name, c)]
         if missing:
             rt.audit.append(
@@ -145,6 +155,14 @@ def build_plugin_graph(
             }
         if proposal is None:
             return {**upd(proposal=None, action_id=None), "replies": reply("no change possible")}
+        lacking = rt.registry.missing_permissions(name, "write", proposal.permissions or None)
+        if lacking:  # a plugin without a write grant can diagnose but never propose an action
+            why = f"plugin lacks permission(s): {', '.join(lacking)}"
+            rt.audit.append(state["thread_id"], "proposal_refused", {"plugin": name, "reason": why})
+            return {
+                **upd(proposal=None, action_id=None),
+                "replies": reply(f"proposal refused: {why}"),
+            }
         action_id = uuid.uuid4().hex
         # Rule 2: revert_action is stored with the action, before any approval request.
         rt.ledger.save_action(
@@ -239,6 +257,12 @@ def build_plugin_graph(
             reason = "proposal_modified"
         elif rt.clock() > datetime.fromisoformat(p["expires_at"]):
             reason = "expired"
+        elif not rt.registry.is_enabled(name):
+            reason = "plugin_inactive"  # deactivated while the card was open
+        elif rt.registry.missing_permissions(
+            name, "write", (p["proposal"].get("permissions") or None)
+        ):
+            reason = "permission_revoked"
         else:
             try:
                 if adapter.fingerprint(c, dict(state)) != p["proposal_fp"]:
@@ -313,6 +337,19 @@ def build_plugin_graph(
     def revert(state: EngineState) -> dict[str, Any]:
         p = pc(state)
         c = ctx(state).approved("revert", p["action_id"])
+        lacking = (
+            [] if rt.registry.is_enabled(name) else ["plugin is not active"]
+        ) or rt.registry.missing_permissions(
+            name, "write", p["proposal"].get("permissions") or None
+        )
+        if lacking:
+            rt.audit.append(
+                state["thread_id"], "revert_blocked", {"why": ", ".join(lacking)}, p["action_id"]
+            )
+            return {
+                **upd(reverted=False),
+                "replies": reply(f"revert blocked: {', '.join(lacking)}"),
+            }
         try:
             res = adapter.revert(c, Proposal.model_validate(p["proposal"]))
         except NotApproved:
@@ -391,7 +428,7 @@ def build_plugin_graph(
     g.add_conditional_edges(
         "execute",
         after_execute,
-        {"verify": "verify", "revert": "revert_prepare", "redo": "diagnose", "end": END},
+        {"verify": "verify", "revert": "revert_prepare", "redo": "preflight", "end": END},
     )
 
     def after_verify(s: EngineState) -> str:

@@ -35,17 +35,6 @@ def test_health(fake_api):
     assert r.status_code == 200 and r.json()["db"] == "ok"
 
 
-def test_plugins_enable_disable_admin_only(fake_api):
-    user, admin = fake_api.login("alice", "pw"), fake_api.login("admin", "adminpw")
-    assert fake_api.c.post("/api/plugins/aws/enable", headers=user).status_code == 403
-    r = fake_api.c.post("/api/plugins/aws/enable", headers=admin)
-    assert r.status_code == 200 and r.json()["enabled"] is True
-    assert fake_api.c.post("/api/plugins/nope/enable", headers=admin).status_code == 404
-    fake_api.c.post("/api/plugins/aws/disable", headers=admin)
-    names = {p["name"]: p["enabled"] for p in fake_api.c.get("/api/plugins", headers=user).json()}
-    assert names["aws"] is False
-
-
 def test_credentials_never_echoed(make_api):
     from aeops.plugins.registry import PluginRegistry
     from tests.helpers import FakePlugin

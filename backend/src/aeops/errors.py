@@ -28,5 +28,9 @@ class ConfigError(AeopsError):
     pass
 
 
+class LifecycleError(AeopsError):  # 409
+    pass
+
+
 class AlreadyDecided(AeopsError):  # 409
     pass

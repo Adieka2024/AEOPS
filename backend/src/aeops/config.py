@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     secrets_file: str = "data/secrets.enc"
     secrets_key: str = ""  # Fernet key for SECRET_PROVIDER=file
     approval_ttl_minutes: int = 60
+    plugin_dirs: str = ""  # comma-separated TRUSTED directories to discover extra plugins from
+    bootstrap_plugins: str = (
+        ""  # plugins installed+granted+activated on first start (dev convenience)
+    )
     bcrypt_rounds: int = 12
     embedder: str = "auto"  # auto | fastembed | hash
     knowledge_enabled: bool = False  # experimental: recalled text enters prompts

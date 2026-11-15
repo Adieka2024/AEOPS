@@ -65,3 +65,7 @@ code { font-family: var(--mono); word-break: break-all; }
   .col { padding: 18px 14px 4px; }
   .composer-wrap { padding: 8px 12px 14px; }
 }
+.tools { margin: 6px 0; padding-left: 18px; font-size: .85rem; }
+.perms { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; padding: 8px 12px; }
+.actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
+.status-active { color: var(--ok); border-color: var(--ok); } .status-ready { color: var(--warn); }

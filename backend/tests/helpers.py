@@ -23,11 +23,13 @@ class FakePlugin:
         revertible: bool = True,
         creds: list[str] | None = None,
         healthy: bool = False,
+        perms: list[str] | None = None,
     ) -> None:
         self.manifest = Manifest(
             name=name,
             keywords=keywords or ["widget"],
             required_credentials=creds or [],
+            permissions_requested=perms or [],
             default_order=50,
         )
         self.verify_results = list(verify_results or [True])

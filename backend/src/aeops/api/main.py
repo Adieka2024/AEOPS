@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -19,7 +20,14 @@ from aeops.api.runner import Runner
 from aeops.app import build_registry, wire_services
 from aeops.config import Settings, get_settings
 from aeops.core.engine import build_engine
-from aeops.errors import AlreadyDecided, ConfigError, MissingCredential, NotApproved, SessionExpired
+from aeops.errors import (
+    AlreadyDecided,
+    ConfigError,
+    LifecycleError,
+    MissingCredential,
+    NotApproved,
+    SessionExpired,
+)
 from aeops.llm.client import LLMClient
 from aeops.persistence.checkpointer import make_checkpointer
 from aeops.persistence.db import make_engine, make_session_factory, migrate
@@ -47,12 +55,13 @@ def build_state(
     check_production_config(settings)
     migrate(settings.database_url)
     sf = make_session_factory(make_engine(settings.database_url))
-    reg = registry or build_registry()
+    reg = registry or build_registry(
+        {p.strip() for p in settings.bootstrap_plugins.split(",") if p.strip()},
+        [Path(d.strip()) for d in settings.plugin_dirs.split(",") if d.strip()],
+    )
     sync_plugins(sf, reg)
     hub = EventHub()
     ledger, audit = SqlLedger(sf), SqlAudit(sf)
-    from pathlib import Path
-
     rt = Runtime(
         registry=reg,
         ledger=ledger,
@@ -132,4 +141,5 @@ def create_app(
     app.add_exception_handler(SessionExpired, _handler(410))
     app.add_exception_handler(AlreadyDecided, _handler(409))
     app.add_exception_handler(MissingCredential, _handler(422))
+    app.add_exception_handler(LifecycleError, _handler(409))
     return app

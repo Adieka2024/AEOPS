@@ -36,8 +36,13 @@ class PluginRow(Base):
     keywords: Mapped[list[str]] = mapped_column(JSON)
     required_credentials: Mapped[list[str]] = mapped_column(JSON)
     permissions: Mapped[list[str]] = mapped_column(JSON)
-    enabled: Mapped[bool] = mapped_column(default=True)
+    enabled: Mapped[bool] = mapped_column(default=True)  # "active"
     version: Mapped[str] = mapped_column(String(16))
+    installed: Mapped[bool] = mapped_column(default=False)
+    permissions_reviewed: Mapped[bool] = mapped_column(default=False)
+    granted_permissions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    validated_at: Mapped[datetime | None] = mapped_column(default=None)
+    validation_detail: Mapped[str | None] = mapped_column(String(120), default=None)
 
 
 class PluginRun(Base):

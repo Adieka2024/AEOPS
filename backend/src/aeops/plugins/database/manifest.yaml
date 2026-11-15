@@ -1,6 +1,8 @@
 name: database
 version: 0.1.0
+description: "PostgreSQL blocking sessions and missing indexes"
+adapter: aeops.plugins.database.adapter:DatabaseAdapter
 keywords: [database, postgres, postgresql, sql, query, queries, index, lock, locks, deadlock, table, slow]
 required_credentials: [DB_DSN]
-permissions_requested: [pg_stat_activity:read, index:create]
+permissions_requested: [read:database, write:index.create, write:backend.cancel]
 default_order: 3

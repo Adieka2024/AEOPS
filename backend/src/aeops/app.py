@@ -7,19 +7,22 @@ from pathlib import Path
 from aeops.config import Settings, get_settings
 from aeops.llm.client import LLMClient
 from aeops.llm.router_llm import make_llm_classifier
-from aeops.plugins.aws.adapter import AwsAdapter
 from aeops.plugins.context import Runtime
-from aeops.plugins.database.adapter import DatabaseAdapter
-from aeops.plugins.github.adapter import GitHubAdapter
+from aeops.plugins.discovery import discover
 from aeops.plugins.registry import PluginRegistry
 
 
-def build_registry(enabled: set[str] | None = None) -> PluginRegistry:
+def build_registry(
+    enabled: set[str] | None = None, plugin_dirs: list[Path] | None = None
+) -> PluginRegistry:
+    """Discover plugins (built-in + trusted dirs). ``enabled=None`` activates all (local CLI use);
+    pass a set (possibly empty) to activate only those, which is what the API does."""
+    adapters, errors = discover(plugin_dirs)
     reg = PluginRegistry()
-    on = enabled if enabled is not None else {"github", "aws", "database"}
-    reg.register(GitHubAdapter(), enabled="github" in on)
-    reg.register(AwsAdapter(), enabled="aws" in on)
-    reg.register(DatabaseAdapter(), enabled="database" in on)
+    for adapter in adapters:
+        on = enabled is None or adapter.manifest.name in enabled
+        reg.register(adapter, enabled=on)
+    reg.errors = errors
     return reg
 
 

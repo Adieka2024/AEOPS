@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from aeops.errors import AlreadyDecided
+from aeops.errors import AlreadyDecided, LifecycleError
+from aeops.persistence.db import utcnow
 from aeops.persistence.models import (
     ActionRow,
     ApprovalRow,
@@ -17,6 +18,7 @@ from aeops.persistence.models import (
     PluginRun,
     User,
 )
+from aeops.plugins.base import Manifest
 from aeops.plugins.ledger import ActionRecord
 from aeops.plugins.registry import PluginRegistry
 
@@ -148,39 +150,122 @@ class SqlAudit:
 
 
 def sync_plugins(sf: sessionmaker[Session], registry: PluginRegistry) -> None:
-    """Seed the plugins table from manifests; DB `enabled` wins over the registry default."""
+    """Seed the plugins table from manifests and push stored lifecycle state into the registry.
+
+    A plugin registered in code as enabled (bootstrap / trusted programmatic use) starts installed,
+    reviewed and active; every other discovered plugin starts as merely "available". Afterwards the
+    database wins over the registry defaults.
+    """
     with sf.begin() as s:
         for name in registry.names():
             m = registry.manifest(name)
             row = s.get(PluginRow, name)
             if row is None:
-                s.add(
-                    PluginRow(
-                        name=name,
-                        keywords=m.keywords,
-                        required_credentials=m.required_credentials,
-                        permissions=m.permissions_requested,
-                        enabled=registry.is_enabled(name),
-                        version=m.version,
-                    )
+                trusted = registry.is_enabled(name)
+                row = PluginRow(
+                    name=name,
+                    keywords=m.keywords,
+                    required_credentials=m.required_credentials,
+                    permissions=m.permissions_requested,
+                    enabled=trusted,
+                    version=m.version,
+                    installed=trusted,
+                    permissions_reviewed=trusted,
+                    granted_permissions=sorted(registry.granted(name)) if trusted else [],
+                    validated_at=utcnow() if trusted else None,
                 )
+                s.add(row)
             else:
                 row.keywords, row.version = m.keywords, m.version
                 row.required_credentials, row.permissions = (
                     m.required_credentials,
                     m.permissions_requested,
                 )
-                (registry.enable if row.enabled else registry.disable)(name)
+            registry.set_granted(
+                name, set(row.granted_permissions or []) if row.permissions_reviewed else set()
+            )
+            (registry.enable if row.enabled else registry.disable)(name)
+
+
+def lifecycle_status(row: PluginRow, manifest: Manifest, creds_set: list[str]) -> str:
+    """available, needs_credentials, needs_permissions, needs_validation, ready, active."""
+    if not row.installed:
+        return "available"
+    if row.enabled:
+        return "active"
+    if any(c not in creds_set for c in manifest.required_credentials):
+        return "needs_credentials"
+    if not row.permissions_reviewed:
+        return "needs_permissions"
+    if row.validated_at is None:
+        return "needs_validation"
+    return "ready"
+
+
+def _row(s: Session, name: str) -> PluginRow:
+    row = s.get(PluginRow, name)
+    if row is None:
+        raise KeyError(name)
+    return row
+
+
+def install_plugin(sf: sessionmaker[Session], name: str) -> None:
+    with sf.begin() as s:
+        _row(s, name).installed = True
+
+
+def grant_permissions(
+    sf: sessionmaker[Session], registry: PluginRegistry, name: str, granted: list[str]
+) -> None:
+    requested = set(registry.manifest(name).permissions_requested)
+    extra = set(granted) - requested
+    if extra:
+        raise LifecycleError(
+            f"cannot grant permissions the plugin did not request: {sorted(extra)}"
+        )
+    with sf.begin() as s:
+        row = _row(s, name)
+        if not row.installed:
+            raise LifecycleError("install the plugin first")
+        row.permissions_reviewed = True
+        row.granted_permissions = sorted(set(granted))
+        row.validated_at = None  # a different grant must be validated again
+    registry.set_granted(name, set(granted))  # takes effect at once, also for open approval cards
+
+
+def record_validation(sf: sessionmaker[Session], name: str, ok: bool, detail: str) -> None:
+    with sf.begin() as s:
+        row = _row(s, name)
+        row.validated_at = utcnow() if ok else None
+        row.validation_detail = detail[:120] or None
+
+
+def activate_plugin(
+    sf: sessionmaker[Session], registry: PluginRegistry, name: str, creds_set: list[str]
+) -> None:
+    with sf.begin() as s:
+        row = _row(s, name)
+        status = lifecycle_status(row, registry.manifest(name), creds_set)
+        if status == "active":
+            return
+        if status != "ready":
+            raise LifecycleError(f"cannot activate while status is {status}")
+        row.enabled = True
+    registry.enable(name)
+
+
+def deactivate_plugin(sf: sessionmaker[Session], registry: PluginRegistry, name: str) -> None:
+    with sf.begin() as s:
+        _row(s, name).enabled = False
+    registry.disable(name)  # open approval cards for this plugin are voided at execute time
 
 
 def set_plugin_enabled(
     sf: sessionmaker[Session], registry: PluginRegistry, name: str, on: bool
 ) -> None:
+    """Low-level toggle without lifecycle checks (tests and trusted code only)."""
     with sf.begin() as s:
-        row = s.get(PluginRow, name)
-        if row is None:
-            raise KeyError(name)
-        row.enabled = on
+        _row(s, name).enabled = on
     (registry.enable if on else registry.disable)(name)
 
 

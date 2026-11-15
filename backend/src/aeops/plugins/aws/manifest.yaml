@@ -1,6 +1,8 @@
 name: aws
 version: 0.1.0
+description: "EC2 state, CloudWatch alarms on an instance, one security-group rule"
+adapter: aeops.plugins.aws.adapter:AwsAdapter
 keywords: [aws, ec2, instance, security group, cloudwatch, alarm, s3, vpc, reboot, stopped]
 required_credentials: [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
-permissions_requested: [ec2:Describe*, cloudwatch:DescribeAlarms, ec2:StartInstances, ec2:RebootInstances]
+permissions_requested: [read:ec2, read:cloudwatch, write:ec2.start, write:ec2.reboot, write:sg.ingress]
 default_order: 2
