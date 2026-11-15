@@ -20,5 +20,13 @@ class MissingCredential(AeopsError):  # 422
         self.names = names
 
 
+class ProposalRefused(AeopsError):
+    """A guardrail rejected the proposal before any approval was requested."""
+
+
+class ConfigError(AeopsError):
+    pass
+
+
 class AlreadyDecided(AeopsError):  # 409
     pass

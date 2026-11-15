@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     approval_ttl_minutes: int = 60
     bcrypt_rounds: int = 12
     embedder: str = "auto"  # auto | fastembed | hash
-    knowledge_enabled: bool = True
+    knowledge_enabled: bool = False  # experimental: recalled text enters prompts
 
 
 @lru_cache

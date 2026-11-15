@@ -1,3 +1,4 @@
-.diff { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 0.8rem; margin: 8px 0; max-height: 280px; }
-.add { color: var(--ok); display: block; }
-.del { color: var(--bad); display: block; }
+.diff { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 0; overflow-x: auto; font: .8rem/1.5 var(--mono); margin: 8px 0; max-height: 300px; }
+.diff span { display: block; padding: 0 12px; white-space: pre; }
+.add { background: var(--add-bg); color: var(--ok); }
+.del { background: var(--del-bg); color: var(--bad); }

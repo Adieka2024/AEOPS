@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -48,6 +49,8 @@ class Runtime:
     on_verified: Callable[[str, str, str, str], None] | None = None
     classifier: Callable[[str, list[str]], list[str]] | None = None
     knowledge: Any = None
+    approval_ttl_minutes: int = 60
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 
 class ToolContext:

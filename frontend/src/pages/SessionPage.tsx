@@ -76,34 +76,45 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
   const canType = !threadId || waitingFollowup;
 
   return (
-    <div className="stack">
-      {threadId && (
-        <p className="muted">
-          Session {threadId.slice(0, 8)} · {status ?? "…"} · {connected ? "live" : "reconnecting…"}
-        </p>
-      )}
-      <MessageList userMessage={firstMessage?.id === threadId ? firstMessage.text : null} events={events} />
-      {pending?.type === "approval_required" && (
-        <div className="pinned">
-          <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d) => decide(pending as ApprovalPayload, d)} />
-        </div>
-      )}
-      {error && <p role="alert" className="bad">{error}</p>}
-      <form className="composer" onSubmit={send}>
+    <>
+      <div className="col">
         {!threadId && (
-          <input aria-label="repository path" placeholder="Repository path (for GitHub problems)" value={repo} onChange={(e) => setRepo(e.target.value)} />
+          <div className="empty">
+            What needs fixing?
+            <p>Describe a problem. Nothing changes until you approve the exact action.</p>
+          </div>
         )}
-        <div className="row">
-          <input
-            aria-label="message"
-            placeholder={!threadId ? "Describe the problem…" : waitingFollowup ? "Type “fix it” to continue…" : "Waiting…"}
-            value={text}
-            disabled={!canType || busy}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button type="submit" disabled={!canType || busy}>Send</button>
-        </div>
-      </form>
-    </div>
+        {threadId && (
+          <p className="muted">
+            Session {threadId.slice(0, 8)} · {status ? status.replace("_", " ") : "loading"} ·{" "}
+            {connected ? "live" : "reconnecting"}
+          </p>
+        )}
+        <MessageList userMessage={firstMessage?.id === threadId ? firstMessage.text : null} events={events} />
+        {pending?.type === "approval_required" && (
+          <div className="pinned">
+            <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d) => decide(pending as ApprovalPayload, d)} />
+          </div>
+        )}
+        {error && <p role="alert" className="bad">{error}</p>}
+      </div>
+      <div className="composer-wrap">
+        <form className="composer" onSubmit={send}>
+          {!threadId && (
+            <input className="repo" aria-label="repository path" placeholder="Repository path (GitHub problems only)" value={repo} onChange={(e) => setRepo(e.target.value)} />
+          )}
+          <div className="row">
+            <input
+              aria-label="message"
+              placeholder={!threadId ? "Describe the problem" : waitingFollowup ? "Reply “fix it” to continue" : "Waiting for the run"}
+              value={text}
+              disabled={!canType || busy}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <button className="send" type="submit" disabled={!canType || busy} aria-label="Send">↑</button>
+          </div>
+        </form>
+      </div>
+    </>
   );
 }

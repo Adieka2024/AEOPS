@@ -1,12 +1,13 @@
-.card { border: 2px solid var(--accent); background: var(--card); border-radius: 10px; padding: 14px; }
+.card { border: 1px solid var(--accent); background: var(--surface); border-radius: 14px; padding: 14px 16px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.risk { font-size: 0.75rem; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); }
+.head strong { font-family: var(--serif); font-weight: 500; font-size: 1.1rem; }
+.risk { font-size: .72rem; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); }
 .low { color: var(--ok); } .medium { color: var(--warn); } .high { color: var(--bad); }
-.desc { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
-.label { color: var(--muted); font-size: 0.8rem; margin-right: 4px; }
-.undo { color: var(--ok); font-size: 0.85rem; } .noundo { color: var(--bad); font-size: 0.85rem; font-weight: 600; }
-.actions { display: flex; gap: 10px; }
-.actions button { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid var(--border); font-size: 1rem; cursor: pointer; }
-.approve { background: var(--ok); color: #fff; border-color: var(--ok); }
-.reject { background: transparent; color: var(--bad); border-color: var(--bad); }
-.actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.desc { font-weight: 600; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.label { color: var(--muted); font-size: .78rem; margin-right: 4px; }
+.card p { margin: 4px 0; }
+.undo { color: var(--ok); font-size: .85rem; } .noundo { color: var(--bad); font-size: .85rem; font-weight: 600; }
+.actions { display: flex; gap: 10px; margin-top: 10px; }
+.actions button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); font-size: .95rem; background: var(--surface); color: var(--fg); }
+.approve { background: var(--accent) !important; color: var(--accent-fg) !important; border-color: var(--accent) !important; }
+.reject:hover { border-color: var(--bad) !important; color: var(--bad) !important; }

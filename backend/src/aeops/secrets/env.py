@@ -6,6 +6,8 @@ import os
 
 
 class EnvSecretProvider:
+    persistent = False  # in-memory: values are lost on restart
+
     """Reads ``AEOPS_SECRET_<PLUGIN>_<KEY>`` from the environment, plus values put at runtime."""
 
     def __init__(self, initial: dict[str, dict[str, str]] | None = None) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -17,7 +18,7 @@ from langgraph.types import interrupt
 
 from aeops.core.intent import detect_mode
 from aeops.core.state import EngineState
-from aeops.errors import NotApproved
+from aeops.errors import NotApproved, ProposalRefused
 from aeops.plugins.base import Diagnosis, PluginAdapter, Proposal
 from aeops.plugins.context import Runtime, ToolContext
 from aeops.plugins.ledger import ActionRecord
@@ -121,6 +122,14 @@ def build_plugin_graph(
             proposal = adapter.propose(ctx(state), diag)
         except NotApproved:
             raise
+        except ProposalRefused as exc:
+            rt.audit.append(
+                state["thread_id"], "proposal_refused", {"plugin": name, "reason": str(exc)}
+            )
+            return {
+                **upd(proposal=None, action_id=None),
+                "replies": reply(f"proposal refused: {exc}"),
+            }
         except Exception as exc:  # LLM/tool failure: nothing executes
             rt.audit.append(
                 state["thread_id"], "propose_failed", {"plugin": name, "error": type(exc).__name__}
@@ -157,6 +166,7 @@ def build_plugin_graph(
                 ctx(state), dict(state)
             ),  # state the human is approving
             void=False,
+            expires_at=(rt.clock() + timedelta(minutes=rt.approval_ttl_minutes)).isoformat(),
         )
 
     def _payload(state: EngineState, kind: str) -> dict[str, Any]:
@@ -178,6 +188,7 @@ def build_plugin_graph(
             "risk_level": prop["risk_level"],
             "revertible": prop["revertible"],
             "resources": prop["resources"],
+            "expires_at": p.get("expires_at"),
         }
 
     def approval_gate(state: EngineState) -> dict[str, Any]:
@@ -221,6 +232,8 @@ def build_plugin_graph(
         reason = None
         if proposal_digest(p["proposal"]) != p["proposal_digest"]:
             reason = "proposal_modified"
+        elif rt.clock() > datetime.fromisoformat(p["expires_at"]):
+            reason = "expired"
         else:
             try:
                 if adapter.fingerprint(c, dict(state)) != p["proposal_fp"]:

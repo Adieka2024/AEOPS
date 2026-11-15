@@ -19,7 +19,7 @@ from aeops.api.runner import Runner
 from aeops.app import build_registry, wire_services
 from aeops.config import Settings, get_settings
 from aeops.core.engine import build_engine
-from aeops.errors import AlreadyDecided, MissingCredential, NotApproved, SessionExpired
+from aeops.errors import AlreadyDecided, ConfigError, MissingCredential, NotApproved, SessionExpired
 from aeops.llm.client import LLMClient
 from aeops.persistence.checkpointer import make_checkpointer
 from aeops.persistence.db import make_engine, make_session_factory, migrate
@@ -29,9 +29,22 @@ from aeops.plugins.context import Runtime
 from aeops.plugins.registry import PluginRegistry
 
 
+def check_production_config(s: Settings) -> None:
+    if s.app_env != "production":
+        return
+    problems = []
+    if s.jwt_secret == "change-me-dev-only" or len(s.jwt_secret) < 32:
+        problems.append("JWT_SECRET must be set to a random value of at least 32 characters")
+    if s.admin_password in ("change-me", "") or len(s.admin_password) < 10:
+        problems.append("ADMIN_PASSWORD must be set (at least 10 characters)")
+    if problems:
+        raise ConfigError("; ".join(problems) + " (or set APP_ENV=dev for local use)")
+
+
 def build_state(
     settings: Settings, registry: PluginRegistry | None = None, llm: Any = None
 ) -> AppState:
+    check_production_config(settings)
     migrate(settings.database_url)
     sf = make_session_factory(make_engine(settings.database_url))
     reg = registry or build_registry()
@@ -48,6 +61,7 @@ def build_state(
         artifacts_dir=Path(settings.artifacts_dir),
         llm=llm or LLMClient(settings),
     )
+    rt.approval_ttl_minutes = settings.approval_ttl_minutes
     wire_services(rt, settings)
     graph = build_engine(rt, make_checkpointer(settings.checkpoint_path))
     sessions_repo = SessionRepo(sf, settings.session_ttl_hours)

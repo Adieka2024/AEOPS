@@ -27,7 +27,7 @@ export function PluginsPage() {
   };
 
   return (
-    <div className="stack">
+    <div className="col"><h2>Plugins</h2>
       {error && <p role="alert" className="bad">{error}</p>}
       {plugins.map((p) => (
         <PluginCard key={p.name} plugin={p} isAdmin={auth.role === "admin"} onToggle={toggle} onSaveCredentials={saveCreds} />

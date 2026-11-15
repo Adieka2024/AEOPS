@@ -10,6 +10,7 @@ from typing import Any
 
 from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
 from aeops.plugins.github import prompts, tools
+from aeops.plugins.github.guardrails import check_patch
 from aeops.plugins.registry import load_manifest
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
@@ -108,6 +109,7 @@ class GitHubAdapter:
                 original.splitlines(True), new.splitlines(True), f"a/{target}", f"b/{target}"
             )
         )
+        check_patch(target, diff)
         return Proposal(
             description=f"Patch {target}: {reply.get('explanation', 'fix failing tests')}",
             diff_or_command=diff,

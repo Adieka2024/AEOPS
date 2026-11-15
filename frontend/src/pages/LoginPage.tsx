@@ -21,12 +21,12 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
   };
 
   return (
-    <form className="card login" onSubmit={submit} aria-label="login">
+    <form className="block login" onSubmit={submit} aria-label="login">
       <h2>Sign in to AEOps</h2>
-      <label className="field">Username<input value={username} onChange={(e) => setU(e.target.value)} autoFocus /></label>
-      <label className="field">Password<input type="password" value={password} onChange={(e) => setP(e.target.value)} /></label>
+      <label className="field">Username<input className="plain" value={username} onChange={(e) => setU(e.target.value)} autoFocus /></label>
+      <label className="field">Password<input className="plain" type="password" value={password} onChange={(e) => setP(e.target.value)} /></label>
       {err && <p role="alert" className="bad">{err}</p>}
-      <button type="submit">Sign in</button>
+      <button className="btn primary" type="submit">Sign in</button>
     </form>
   );
 }

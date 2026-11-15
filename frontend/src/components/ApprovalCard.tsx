@@ -13,16 +13,20 @@ export function ApprovalCard({ payload: p, busy = false, onDecide }: Props) {
   return (
     <section className={styles.card} aria-label="approval request" role="region">
       <header className={styles.head}>
-        <strong>{p.kind === "revert" ? "Approve revert?" : "Approve action?"}</strong>
+        <strong>{p.kind === "revert" ? "Approve this revert?" : "Approve this action?"}</strong>
         <span className={`${styles.risk} ${styles[p.risk_level]}`}>risk: {p.risk_level}</span>
       </header>
       <p className={styles.desc}>{p.description}</p>
       <p>
-        <span className={styles.label}>Reason</span> {p.reason}
+        <span className={styles.label}>Why</span> {p.reason}
       </p>
       <p>
         <span className={styles.label}>Plugin</span> {p.plugin}
         <span className={styles.label}> Touches</span> {p.resources.join(", ") || "-"}
+        {p.expires_at && (
+          <span className={styles.label}> Expires</span>
+        )}
+        {p.expires_at && new Date(p.expires_at).toLocaleTimeString()}
       </p>
       <p className={p.revertible ? styles.undo : styles.noundo}>
         {p.revertible ? "Can be undone (revert stored)" : "Cannot be undone (not_revertible)"}

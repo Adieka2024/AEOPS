@@ -16,10 +16,10 @@ export function HistoryPage() {
   }, [open]);
 
   return (
-    <div className="stack">
+    <div className="col"><h2>History</h2>
       {sessions.length === 0 && <p className="muted">No sessions yet.</p>}
       {sessions.map((s) => (
-        <div className="card" key={s.thread_id}>
+        <div className="block" key={s.thread_id}>
           <button className="link" onClick={() => setOpen(open === s.thread_id ? null : s.thread_id)}>
             {new Date(s.created_at + "Z").toLocaleString()} · {s.thread_id.slice(0, 8)}
           </button>

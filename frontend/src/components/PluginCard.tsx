@@ -10,7 +10,7 @@ interface Props {
 
 export function PluginCard({ plugin: p, isAdmin, onToggle, onSaveCredentials }: Props) {
   return (
-    <article className="card" aria-label={`plugin ${p.name}`}>
+    <article className="block" aria-label={`plugin ${p.name}`}>
       <header className="row">
         <h3>{p.name}</h3>
         <label className="toggle">

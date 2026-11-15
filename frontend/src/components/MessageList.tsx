@@ -26,14 +26,14 @@ export function MessageList({ userMessage, events }: { userMessage: string | nul
         if (e.type === "reply") return <li key={e.seq} className="msg">{d.text}</li>;
         if (e.type === "followup_required") return <li key={e.seq} className="msg">{d.question}</li>;
         if (e.type === "approval_required")
-          return <li key={e.seq} className="msg muted">Approval requested: {d.description}</li>;
+          return <li key={e.seq} className="msg note">Approval requested: {d.description}</li>;
         let detail = "";
         if (e.type === "routed") detail = d.missing_plugins ? `missing: ${d.missing_plugins.join(", ")}` : `plugins: ${(d.plugins ?? []).join(", ")} (${d.mode})`;
         if (e.type === "executed") detail = d.ok ? "ok" : "failed";
         if (e.type === "verified") detail = d.passed ? "passed" : `failed ${d.detail ?? ""}`;
         if (e.type === "error") detail = String(d.message);
         return (
-          <li key={e.seq} className="msg muted">
+          <li key={e.seq} className="msg note">
             {LABEL[e.type] ?? e.type}{detail ? `: ${detail}` : ""}
           </li>
         );

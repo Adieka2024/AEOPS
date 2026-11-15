@@ -10,4 +10,8 @@ def build_secret_provider(settings: Settings) -> SecretProvider:
         from aeops.secrets.vault import VaultSecretProvider
 
         return VaultSecretProvider(settings.vault_addr, settings.vault_token)
+    if settings.secret_provider == "file":
+        from aeops.secrets.file import EncryptedFileSecretProvider
+
+        return EncryptedFileSecretProvider(settings.secrets_file, settings.secrets_key)
     return EnvSecretProvider()

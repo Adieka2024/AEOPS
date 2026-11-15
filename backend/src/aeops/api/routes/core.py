@@ -91,6 +91,11 @@ def put_credentials(
     unknown = set(body) - allowed
     if unknown:
         raise HTTPException(422, f"unknown credential names: {sorted(unknown)}")
+    if st.settings.app_env == "production" and not getattr(st.rt.secrets, "persistent", True):
+        raise HTTPException(
+            409,
+            "credentials would be lost on restart: use SECRET_PROVIDER=file (SECRETS_KEY) or vault",
+        )
     st.rt.secrets.put(name, body)  # values go to the provider (Vault) and are never echoed
     return {"set": st.rt.secrets.names(name)}
 

@@ -123,7 +123,7 @@ class DatabaseAdapter:
                 description=f"Cancel the running statement of backend {b['pid']}",
                 diff_or_command=f"SELECT pg_cancel_backend({b['pid']});  -- was: {b['query']}",
                 reason=f"it blocks {b['blocked']} other session(s)",
-                risk_level="medium",
+                risk_level="high",
                 resources=[f"pg_backend:{b['pid']}"],
                 revert_action=None,
                 revertible=False,  # a cancelled statement cannot be un-cancelled

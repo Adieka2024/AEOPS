@@ -32,6 +32,7 @@ export function CredentialForm({ names, isSet, onSave }: Props) {
             {n} <em className={isSet.includes(n) ? "ok" : "muted"}>{isSet.includes(n) ? "set" : "not set"}</em>
           </span>
           <input
+            className="plain"
             type="password"
             autoComplete="off"
             aria-label={n}
@@ -41,7 +42,7 @@ export function CredentialForm({ names, isSet, onSave }: Props) {
           />
         </label>
       ))}
-      <button type="submit" disabled={saving}>Save to vault</button>
+      <button className="btn primary" type="submit" disabled={saving}>Save credentials</button>
     </form>
   );
 }

@@ -9,6 +9,7 @@ export interface ApprovalPayload {
   risk_level: "low" | "medium" | "high";
   revertible: boolean;
   resources: string[];
+  expires_at?: string | null;
 }
 export interface FollowupPayload {
   type: "followup_required";

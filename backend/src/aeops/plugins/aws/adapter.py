@@ -146,7 +146,7 @@ class AwsAdapter:
                 description=f"Reboot instance {iid}",
                 diff_or_command=f"ec2:RebootInstances {iid}",
                 reason=f"alarms firing: {', '.join(d['alarms'])}",
-                risk_level="medium",
+                risk_level="high",
                 resources=[f"ec2:{iid}"],
                 revert_action=None,
                 revertible=False,  # a reboot cannot be undone
