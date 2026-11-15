@@ -24,8 +24,22 @@ MANIFEST = Path(__file__).parent / "manifest.yaml"
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
-def _connect(ctx: Any, autocommit: bool = True) -> psycopg.Connection[Any]:
-    return psycopg.connect(ctx.secret("DB_DSN"), autocommit=autocommit, connect_timeout=5)
+class UnsafeQuery(ValueError):
+    pass
+
+
+def validate_query(query: str) -> str:
+    """Diagnosis only EXPLAINs a single SELECT/WITH statement; anything else is refused."""
+    q = query.strip().rstrip(";").strip()
+    if ";" in q or not re.match(r"(?is)^(select|with)\b", q):
+        raise UnsafeQuery("target.query must be a single SELECT statement")
+    return q
+
+
+def _connect(ctx: Any, read_only: bool = True) -> psycopg.Connection[Any]:
+    """Diagnose, fingerprint and verify use a read-only session; only execute/revert do not."""
+    opts = "-c default_transaction_read_only=on" if read_only else None
+    return psycopg.connect(ctx.secret("DB_DSN"), autocommit=True, connect_timeout=5, options=opts)
 
 
 def blockers(conn: psycopg.Connection[Any]) -> list[dict[str, Any]]:
@@ -56,7 +70,7 @@ def _find_seq_scan(plan: dict[str, Any]) -> tuple[str, str] | None:
 
 
 def _explain(conn: psycopg.Connection[Any], query: str) -> dict[str, Any]:
-    row = conn.execute("EXPLAIN (FORMAT JSON) " + query).fetchone()  # type: ignore[arg-type]
+    row = conn.execute("EXPLAIN (FORMAT JSON) " + validate_query(query)).fetchone()  # type: ignore[arg-type]
     assert row is not None
     plan: dict[str, Any] = row[0][0]["Plan"]
     return plan
@@ -139,7 +153,7 @@ class DatabaseAdapter:
     def execute(self, ctx: Any, proposal: Proposal) -> ExecResult:
         ctx.require_approval("execute")
         op = proposal.payload
-        with _connect(ctx) as conn:  # autocommit: CREATE INDEX CONCURRENTLY needs it
+        with _connect(ctx, read_only=False) as conn:  # autocommit: CREATE INDEX CONCURRENTLY
             if op["op"] == "cancel":
                 ok = conn.execute("SELECT pg_cancel_backend(%s)", (int(op["pid"]),)).fetchone()
                 return ExecResult(ok=bool(ok and ok[0]), detail="cancel signal sent")
@@ -168,7 +182,7 @@ class DatabaseAdapter:
     def revert(self, ctx: Any, proposal: Proposal) -> ExecResult:
         ctx.require_approval("revert")
         name = (proposal.revert_action or {})["name"]
-        with _connect(ctx) as conn:
+        with _connect(ctx, read_only=False) as conn:
             conn.execute(
                 sql.SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(sql.Identifier(name))
             )

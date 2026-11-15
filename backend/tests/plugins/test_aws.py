@@ -90,7 +90,6 @@ def test_stopped_instance_diagnosed_started_after_approval_then_reverted_after_a
         and c["risk_level"] == "low"
     )
     assert env.state() == "stopped"  # nothing before approval
-    env.rt.registry.get("aws").manifest.max_verify_retries = 0
     r = env.resume(YES)
     assert env.state() == "running" and "__interrupt__" not in r
     # verify passed, so no revert offered; exercise revert via a forced failing verify below
@@ -101,7 +100,6 @@ def test_revert_stops_the_instance_again(env, monkeypatch):
 
     env.ec2.stop_instances(InstanceIds=[env.instance])
     monkeypatch.setattr(AwsAdapter, "verify", lambda self, ctx, p: VerifyResult(passed=False))
-    env.rt.registry.get("aws").manifest.max_verify_retries = 0
     env.start("my ec2 instance is down, fix it")
     r = env.resume(YES)
     assert card(r)["kind"] == "revert" and env.state() == "running"

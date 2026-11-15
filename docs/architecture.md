@@ -38,12 +38,13 @@ stateDiagram-v2
   recheck --> propose: unchanged
   propose --> [*]: no change possible
   propose --> approval_gate: action + revert_action stored
-  approval_gate --> execute: approve
+  approval_gate --> commit_check: approve
+  commit_check --> execute: digest and fingerprint unchanged
+  commit_check --> diagnose: approval void (changed), at most once more
   approval_gate --> [*]: reject, nothing changed
   execute --> verify
   verify --> [*]: pass
-  verify --> propose: fail, retries left
-  verify --> revert_gate: fail, no retries
+  verify --> revert_gate: fail (no automatic retry)
   revert_gate --> revert: approve
   revert_gate --> [*]: reject
   revert --> [*]

@@ -120,7 +120,6 @@ def test_revert_restores_original_after_failed_verify(setup, monkeypatch):
     from aeops.plugins.github.adapter import GitHubAdapter
 
     monkeypatch.setattr(GitHubAdapter, "verify", lambda self, ctx, p: VerifyResult(passed=False))
-    rt.registry.get("github").manifest.max_verify_retries = 0
     graph = build_engine(rt, InMemorySaver())  # rebuild so the patched adapter is used
     cfg = {"configurable": {"thread_id": "t2"}}
     graph.invoke(
@@ -204,3 +203,32 @@ def test_render_card_shows_all_fields():
         }
     )
     assert "high" in card and "NOT" not in card and "not_revertible" in card and "x" in card
+
+
+def test_failed_verify_with_default_manifest_offers_revert_and_restores_original(
+    setup, monkeypatch
+):
+    """No automatic retry: a failed verification goes straight to a revert card."""
+    repo, rt, _, _, tmp = setup
+    before = (repo / "stats.py").read_text()
+    from aeops.plugins.base import VerifyResult
+    from aeops.plugins.github.adapter import GitHubAdapter
+
+    monkeypatch.setattr(GitHubAdapter, "verify", lambda self, ctx, p: VerifyResult(passed=False))
+    graph = build_engine(rt, InMemorySaver())
+    cfg = {"configurable": {"thread_id": "t3"}}
+    graph.invoke(
+        {
+            "thread_id": "t3",
+            "user_id": 1,
+            "user_input": "fix my code bug",
+            "target": {"repo": str(repo)},
+            "plugin_context": {},
+            "replies": [],
+        },
+        cfg,
+    )
+    r = graph.invoke(Command(resume=YES), cfg)
+    assert r["__interrupt__"][0].value["kind"] == "revert"
+    graph.invoke(Command(resume=YES), cfg)
+    assert (tmp / "artifacts" / "t3" / "workspace" / "stats.py").read_text() == before

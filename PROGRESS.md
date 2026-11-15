@@ -22,6 +22,8 @@ Last updated: 2026-11-15
 | P13 Docker/deploy hardening | NOT done (no Docker daemon available during development) |
 
 ## Decisions (newest first)
+- 2026-11-15: removed automatic verify retries (a retry reused stale diagnosis and could lose the original state); failed verify goes to the revert gate. Deviates from blueprint FR7 "limited retries" on purpose.
+- 2026-11-15: database diagnosis uses read-only sessions and a single-SELECT validator (found by review: stacked statements in target.query could write before approval).
 - 2026-11-15: approvals are bound to a proposal digest + state fingerprint, re-checked at execute (research contribution, docs/research.md).
 - 2026-11-15: parallel stages deferred; multi-plugin plans run one plugin per stage in default order.
 - 2026-11-15: build_plugin_graph lives in plugins/graph.py so base.py stays contracts-only for mypy.
@@ -35,6 +37,10 @@ Last updated: 2026-11-15
 - GitHub plugin copies and runs pytest on a user-supplied path: only expose the API to trusted users, or add an allow-list of repo roots.
 - JWT secret and admin password default to dev values: set them in `.env` for anything shared.
 - Database `cancel` only helps for running statements, not idle-in-transaction sessions (documented in docs/plugins.md).
+
+- Blueprint section 18 asks for a test named after each of FR1-FR13: NOT done (behaviour is covered by differently named tests).
+- Repo is local only: no GitHub remote, no CI run, no branch protection.
+- Commit-time validation has prior art (arXiv:2607.10487, abstract read only); see docs/research.md.
 
 ## Next steps (suggested owners in CONTRIBUTING.md)
 1. Real-model runs and a SWE-bench Lite subset (needs an API key and budget).

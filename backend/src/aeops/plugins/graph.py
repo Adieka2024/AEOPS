@@ -213,6 +213,9 @@ def build_plugin_graph(
     def execute(state: EngineState) -> dict[str, Any]:
         p = pc(state)
         c = ctx(state).approved("execute", p["action_id"])
+        done = rt.ledger.get_action(p["action_id"])
+        if done is not None and done.status in ("executed", "failed", "reverted"):
+            return upd(exec_ok=done.status != "failed", void=False)  # never run twice on a re-run
         # Commit-time validation: the approval covers the exact proposal and the state it was
         # shown against. If either changed while the card was open, the approval is void.
         reason = None
@@ -271,7 +274,7 @@ def build_plugin_graph(
             rt.on_verified(
                 state["thread_id"], name, state.get("user_input", ""), proposal.description
             )
-        out = upd(verified=res.passed, retries=p.get("retries", 0) + (0 if res.passed else 1))
+        out = upd(verified=res.passed)
         out["replies"] = reply(
             "fix verified" if res.passed else f"verification failed: {res.detail}"
         )
@@ -367,14 +370,11 @@ def build_plugin_graph(
     )
 
     def after_verify(s: EngineState) -> str:
-        p = pc(s)
-        if p.get("verified"):
-            return "end"
-        return "retry" if p.get("retries", 0) <= adapter.manifest.max_verify_retries else "revert"
+        # No automatic retry: a failed verification goes to the revert gate. A new attempt is a new
+        # run that diagnoses the current state, so every revert restores the true original.
+        return "end" if pc(s).get("verified") else "revert"
 
-    g.add_conditional_edges(
-        "verify", after_verify, {"end": END, "retry": "propose", "revert": "revert_prepare"}
-    )
+    g.add_conditional_edges("verify", after_verify, {"end": END, "revert": "revert_prepare"})
     g.add_conditional_edges(
         "revert_prepare",
         lambda s: "end" if pc(s).get("not_revertible") else "gate",

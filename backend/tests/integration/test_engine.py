@@ -65,16 +65,6 @@ def test_revert_rejected_means_no_revert():
     assert fake.reverts == 0
 
 
-def test_verify_retry_requires_new_approval():
-    fake = FakePlugin(verify_results=[False, True], retries=1)
-    h = Harness(fake)
-    h.start("fix my widget")
-    r = h.approve()
-    assert h.pending(r)["kind"] == "execute"  # a second proposal, a second approval
-    h.approve()
-    assert fake.executes == 2
-
-
 def test_not_revertible_is_reported_not_offered():
     fake = FakePlugin(verify_results=[False], revertible=False)
     h = Harness(fake)
@@ -200,3 +190,14 @@ def test_fingerprint_failure_fails_closed():
         h.approve()
     assert fake.executes == 0
     assert "approval_void" in h.audit.events()
+
+
+def test_executed_status_is_recorded_so_a_rerun_can_skip_the_action():
+    """If the node re-runs after the executor already ran, the ledger status stops a second run."""
+    fake = FakePlugin()
+    h = Harness(fake)
+    r = h.start("fix my widget")
+    aid = h.pending(r)["action_id"]
+    h.approve()
+    assert fake.executes == 1
+    assert h.rt.ledger.get_action(aid).status == "executed"

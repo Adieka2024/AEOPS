@@ -21,14 +21,12 @@ class FakePlugin:
         keywords: list[str] | None = None,
         verify_results: list[bool] | None = None,
         revertible: bool = True,
-        retries: int = 0,
         creds: list[str] | None = None,
         healthy: bool = False,
     ) -> None:
         self.manifest = Manifest(
             name=name,
             keywords=keywords or ["widget"],
-            max_verify_retries=retries,
             required_credentials=creds or [],
             default_order=50,
         )

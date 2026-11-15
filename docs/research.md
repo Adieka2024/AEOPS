@@ -23,13 +23,20 @@ state*. Concretely (all implemented, see `plugins/graph.py`):
 - at execute time the framework recomputes both. A mismatch voids the approval (`approval_void`),
   nothing runs, and the run re-diagnoses and asks again (at most once more); a failing recheck
   fails closed;
+- **no automatic retry**: a failed verification goes to the revert gate, and a new attempt is a new
+  run that diagnoses the current state (so a revert always restores the true original);
+- diagnosis connections are **read-only** (PostgreSQL session set to read-only; the query must be a single SELECT);
 - the **inverse action is persisted with the proposal before the question is asked**, and the card
   shows `revertible` / `not_revertible`; every revert needs its own approval;
 - the gate is owned by the framework, plus a second check inside every tool (`require_approval`),
   so a plugin author cannot bypass it by mistake;
 - recalled past fixes (vector store) are suggestions and pass the same gate.
 
-Claim to test (not a claim of novelty without a full literature review, which is still to do):
+Positioning: the commit-time idea has prior art (section 3). The paper angle is the applied system,
+the plugin contract that makes fingerprints and inverses mandatory, and measurements on remediation
+faults, not the concept itself.
+
+Claim to test:
 *a plain approval gate executes on stale state in situations where commit-time validation does
 not, at negligible cost, while keeping unsafe executions at zero.*
 
@@ -43,10 +50,21 @@ not, at negligible cost, while keeping unsafe executions at zero.*
 - Agentic network-operations architecture at hyperscale (arXiv:2606.09122) uses deterministic safety
   checks, post-action health checks, bake-in and automatic rollback. Rollback there is triggered by
   verification; our approval-time visibility of undo and approval-bound revert differ.
-- Commit-time authorization for LLM agents (Santos-Grueiro, arXiv:2607.10487, 2026) frames the
-  commit point as the right authorization boundary and requires approval evidence to be fresh and
-  bound to the same effect. We read only the abstract and excerpts; read the full paper and
-  position this work against it carefully (ours is an applied, human-approval, multi-plugin system).
+- **Commit-time authorization (CTA)**, Santos-Grueiro, "Temporary Authority, Permanent Effects:
+  Commit-Time Authorization for LLM Agents", arXiv:2607.10487 (v1 July 2026, v2 Oct 2026). Read from
+  the abstract only (the PDF body was not read; do that before citing details). It documents 17
+  fixed advisories in three agent products where an approval did not cover the executed effect (12)
+  or survived a change in the facts it depended on (5), and proposes that a commit require a
+  complete, current justification: live grant, current premises, ready dependencies, exact-effect
+  binding, eligible path, enforced at a protected sink, with machine-checked proofs and evaluations
+  in LangChain approval flows, OpenHands and cloud-contention services. **This is prior art for the
+  core idea.** Our work should not claim the concept; it contributes an applied, human-approved,
+  multi-plugin remediation system that implements two of those checks (exact-effect binding via the
+  proposal digest, current premises via the state fingerprint), plus stored undo, and measures
+  them on infrastructure faults. We do not implement single-use derived grants or formal proofs.
+- Benchmarks: AIOpsLab (MLSys 2025) and ITBench (ICML 2025) evaluate agents on live faulty systems;
+  MicroRemed (arXiv:2511.01166) argues remediation verification is under-served. In a quick search
+  we found none that measure rollback safety or stale-approval behaviour; confirm by reading them.
 - Open-source AIOps agent proof-of-concepts with human approval for risky steps exist (GitHub);
   we did not find evaluations of stale-approval behaviour in them.
 - From the earlier project documents: SGAgent (arXiv:2602.23647) for repository-level repair.

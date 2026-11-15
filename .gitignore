@@ -13,3 +13,5 @@ artifacts/
 .coverage
 qdrant_local/
 frontend/dist/
+
+.claude/launch.json

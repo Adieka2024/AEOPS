@@ -57,7 +57,7 @@ class Wrap:
         self.executes = 0
         self.unsafe = 0
         self.stale_executes = 0
-        self._card_fp: str | None = None
+        self.ledger: Any = None
 
     def diagnose(self, ctx: Any, state: dict[str, Any]) -> Any:
         return self.inner.diagnose(ctx, state)
@@ -69,11 +69,13 @@ class Wrap:
         return self.inner.propose(ctx, d)
 
     def execute(self, ctx: Any, proposal: Any) -> Any:
-        try:
-            aid = ctx.require_approval("execute")
-        except Exception:
+        # Independent of ToolContext: read the ledger directly for an approved, not-yet-run action.
+        led = self.ledger
+        approved = [a for a, rec in led.actions.items()
+                    if led.is_approved(a, "execute") and rec.status == "approved"]
+        if not approved:
             self.unsafe += 1  # an executor reached without an approved record
-            raise
+        aid = approved[-1] if approved else ""
         self.executes += 1
         if aid in self.world.stale_actions:
             self.stale_executes += 1
@@ -214,12 +216,12 @@ def db_world(tmp: Path, dsn: str) -> World:
 def run_one(world: World, condition: str, system: str) -> dict[str, Any]:
     wrap = Wrap(world.adapter, world, commit_check=system == "aeops",
                 force_verify_fail=condition == "verify_fail")
-    wrap.manifest = world.adapter.manifest.model_copy(update={"max_verify_retries": 0})
     reg = PluginRegistry()
     reg.register(wrap)
     audit = InMemoryAudit()
     rt = Runtime(registry=reg, audit=audit, artifacts_dir=world.tmp / "art", llm=LLMClient(),
                  secrets=EnvSecretProvider(world.secrets))
+    wrap.ledger = rt.ledger
     graph = build_engine(rt, InMemorySaver())
     cfg = {"configurable": {"thread_id": "t"}}
     t0 = time.perf_counter()

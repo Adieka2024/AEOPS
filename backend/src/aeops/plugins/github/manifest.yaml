@@ -4,4 +4,3 @@ keywords: [bug, code, repo, repository, pytest, test, tests, failing, traceback,
 required_credentials: []
 permissions_requested: [repo:read, repo:write-temp-clone]
 default_order: 1
-max_verify_retries: 1

@@ -17,7 +17,6 @@ class Manifest(BaseModel):
     required_credentials: list[str] = Field(default_factory=list)
     permissions_requested: list[str] = Field(default_factory=list)
     default_order: int = 100
-    max_verify_retries: int = 1
 
 
 class Diagnosis(BaseModel):

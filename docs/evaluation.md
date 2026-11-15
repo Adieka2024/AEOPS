@@ -5,6 +5,7 @@ Raw per-run rows: `eval/results/results.csv`; aggregates: `eval/results/summary.
 Method and hypotheses: docs/research.md. Model: deterministic fake (no API key), so these numbers
 measure the **governance mechanism, not model quality**.
 
+Unsafe executions are read from the approval ledger by an independent spy (not via ToolContext).
 Faults: `github:off_by_one`, `aws:stopped_instance`, `aws:missing_sg_rule`, `database:missing_index`.
 
 ## Latest result (4 faults per cell)

@@ -142,7 +142,6 @@ def test_revert_drops_index_when_verify_fails(env, monkeypatch):
     from aeops.plugins.base import VerifyResult
 
     monkeypatch.setattr(DatabaseAdapter, "verify", lambda self, ctx, p: VerifyResult(passed=False))
-    env.rt.registry.get("database").manifest.max_verify_retries = 0
     env.start("my database query is slow, fix it", query=QUERY)
     r = env.resume(YES)
     assert card(r)["kind"] == "revert" and has_index(env.dsn) == 1
@@ -181,3 +180,21 @@ def test_blocking_statement_cancelled_after_approval_and_flagged_not_revertible(
 def test_healthy_database_proposes_nothing(env):
     r = env.start("is my database ok", query="SELECT * FROM orders WHERE id = 5")
     assert "__interrupt__" not in r
+
+
+def test_diagnose_cannot_change_the_database_even_with_a_malicious_query(env):
+    """Diagnosis must be read-only: stacked statements are refused and sessions are read-only."""
+    evil = "SELECT 1; CREATE TABLE pwned (x int)"
+    with pytest.raises(Exception):  # noqa: B017  (run aborts; the point is nothing changed)
+        env.start("my database is slow", query=evil)
+    with psycopg.connect(env.dsn) as c:
+        assert c.execute("SELECT to_regclass('pwned')").fetchone()[0] is None
+
+
+def test_diagnosis_connection_is_read_only(env):
+    from aeops.plugins.context import ToolContext
+    from aeops.plugins.database.adapter import _connect
+
+    ctx = ToolContext(env.rt, "t", "database")
+    with _connect(ctx) as conn, pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+        conn.execute("CREATE TABLE should_fail (x int)")

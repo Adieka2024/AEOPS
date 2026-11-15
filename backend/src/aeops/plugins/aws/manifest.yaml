@@ -4,4 +4,3 @@ keywords: [aws, ec2, instance, security group, cloudwatch, alarm, s3, vpc, reboo
 required_credentials: [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
 permissions_requested: [ec2:Describe*, cloudwatch:DescribeAlarms, ec2:StartInstances, ec2:RebootInstances]
 default_order: 2
-max_verify_retries: 1
