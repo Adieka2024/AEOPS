@@ -157,3 +157,46 @@ def test_double_decision_rejected():
     h.approve()
     with pytest.raises(AlreadyDecided):
         h.rt.ledger.record_decision(aid, "execute", "approve", 1)
+
+
+def test_state_change_after_approval_voids_it_and_requires_a_new_one():
+    """Commit-time validation: approving a stale card must not execute."""
+    fake = FakePlugin()
+    h = Harness(fake)
+    h.start("fix my widget")
+    fake.fp = "v2"  # the world changed while the card was open
+    r = h.approve()
+    assert fake.executes == 0
+    assert h.pending(r)["type"] == "approval_required"  # re-diagnosed, fresh card
+    assert "approval_void" in h.audit.events() and "approval_void" in h.sink.types()
+    first = [x for x in h.audit.rows if x["event"] == "approval_void"][0]["action_id"]
+    assert h.rt.ledger.get_action(first).status == "voided"
+    h.approve()
+    assert fake.executes == 1  # only the fresh approval executed
+
+
+def test_repeated_voids_stop_the_run_without_executing():
+    fake = FakePlugin()
+    h = Harness(fake)
+    h.start("fix my widget")
+    fake.fp = "v2"
+    h.approve()
+    fake.fp = "v3"
+    r = h.approve()
+    assert "__interrupt__" not in r and fake.executes == 0
+    assert h.audit.events().count("approval_void") == 2
+
+
+def test_fingerprint_failure_fails_closed():
+    fake = FakePlugin()
+    h = Harness(fake)
+    h.start("fix my widget")
+
+    def boom(ctx, state):
+        raise RuntimeError("cloud unreachable")
+
+    fake.fingerprint = boom
+    with pytest.raises(RuntimeError):  # the re-diagnosis after the void also fails: run aborts
+        h.approve()
+    assert fake.executes == 0
+    assert "approval_void" in h.audit.events()

@@ -6,6 +6,8 @@ in the *next* node, because LangGraph re-runs a node from its first line on resu
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from typing import Any
 
@@ -25,6 +27,11 @@ def _decision_value(raw: Any) -> tuple[str, int]:
     if isinstance(raw, dict):
         return str(raw.get("decision", "reject")), int(raw.get("decided_by", 0))
     return str(raw), 0
+
+
+def proposal_digest(proposal: dict[str, Any]) -> str:
+    """Approval is bound to this exact proposal; any change voids it."""
+    return hashlib.sha256(json.dumps(proposal, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def build_plugin_graph(
@@ -141,7 +148,16 @@ def build_plugin_graph(
         rt.audit.append(
             state["thread_id"], "approval_required", {"plugin": name, "kind": "execute"}, action_id
         )
-        return upd(proposal=proposal.model_dump(), action_id=action_id)
+        dumped = proposal.model_dump()
+        return upd(
+            proposal=dumped,
+            action_id=action_id,
+            proposal_digest=proposal_digest(dumped),
+            proposal_fp=adapter.fingerprint(
+                ctx(state), dict(state)
+            ),  # state the human is approving
+            void=False,
+        )
 
     def _payload(state: EngineState, kind: str) -> dict[str, Any]:
         p = pc(state)
@@ -197,6 +213,29 @@ def build_plugin_graph(
     def execute(state: EngineState) -> dict[str, Any]:
         p = pc(state)
         c = ctx(state).approved("execute", p["action_id"])
+        # Commit-time validation: the approval covers the exact proposal and the state it was
+        # shown against. If either changed while the card was open, the approval is void.
+        reason = None
+        if proposal_digest(p["proposal"]) != p["proposal_digest"]:
+            reason = "proposal_modified"
+        else:
+            try:
+                if adapter.fingerprint(c, dict(state)) != p["proposal_fp"]:
+                    reason = "state_changed"
+            except Exception:
+                reason = "recheck_failed"  # fail closed
+        if reason:
+            rt.ledger.set_status(p["action_id"], "voided")
+            rt.audit.append(state["thread_id"], "approval_void", {"reason": reason}, p["action_id"])
+            rt.events.emit(
+                state["thread_id"],
+                "approval_void",
+                {"action_id": p["action_id"], "reason": reason},
+            )
+            return {
+                **upd(void=True, voids=p.get("voids", 0) + 1, exec_ok=False),
+                "replies": reply(f"approval void ({reason}); nothing was changed"),
+            }
         proposal = Proposal.model_validate(p["proposal"])
         try:
             res = adapter.execute(c, proposal)
@@ -214,7 +253,7 @@ def build_plugin_graph(
             {"action_id": p["action_id"], "ok": res.ok, "output_ref": res.output_ref},
         )
         return {
-            **upd(exec_ok=res.ok),
+            **upd(exec_ok=res.ok, void=False),
             "replies": reply("executed" if res.ok else f"execution failed: {res.detail}"),
         }
 
@@ -314,10 +353,17 @@ def build_plugin_graph(
         lambda s: "go" if pc(s).get("execute_approved") else "end",
         {"go": "execute", "end": END},
     )
+
+    def after_execute(s: EngineState) -> str:
+        p = pc(s)
+        if p.get("void"):
+            return "redo" if p.get("voids", 0) <= 1 else "end"
+        return "verify" if p.get("exec_ok") else "revert"
+
     g.add_conditional_edges(
         "execute",
-        lambda s: "verify" if pc(s).get("exec_ok") else "revert",
-        {"verify": "verify", "revert": "revert_prepare"},
+        after_execute,
+        {"verify": "verify", "revert": "revert_prepare", "redo": "diagnose", "end": END},
     )
 
     def after_verify(s: EngineState) -> str:
