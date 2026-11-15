@@ -1,0 +1,7 @@
+name: database
+version: 0.1.0
+keywords: [database, postgres, postgresql, sql, query, queries, index, lock, locks, deadlock, table, slow]
+required_credentials: [DB_DSN]
+permissions_requested: [pg_stat_activity:read, index:create]
+default_order: 3
+max_verify_retries: 1
