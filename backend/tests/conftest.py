@@ -48,6 +48,7 @@ def make_api(tmp_path):
             admin_password="adminpw",
             jwt_secret="test-secret-test-secret-test-secret-32b",
             bcrypt_rounds=4,
+            app_env="dev",
             qdrant_path=str(tmp_path / "qdrant"),
             embedder="hash",
         )

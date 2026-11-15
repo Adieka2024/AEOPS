@@ -196,3 +196,24 @@ def test_demo_walkthrough_over_http_with_github_plugin(make_api, demo_repo):
     ws = api.tmp / "artifacts" / tid / "workspace" / "stats.py"
     assert "/ (len(items) + 1)" not in ws.read_text()
     assert (demo_repo / "stats.py").read_text().count("(len(items) + 1)") == 1  # checkout untouched
+
+
+def test_repo_outside_allowed_roots_is_refused(make_api, tmp_path):
+    from aeops.app import build_registry
+
+    api = make_api(build_registry({"github"}))
+    api.st.settings.allowed_repo_roots = str(tmp_path / "allowed")
+    api.st.settings.app_env = "production"
+    h = api.login("alice", "pw")
+    r = api.c.post("/api/sessions", json={"message": "bug", "target": {"repo": "/etc"}}, headers=h)
+    assert r.status_code == 403
+    (tmp_path / "allowed").mkdir()
+    r = api.c.post(
+        "/api/sessions",
+        json={
+            "message": "there is a bug in my code",
+            "target": {"repo": str(tmp_path / "allowed")},
+        },
+        headers=h,
+    )
+    assert r.status_code == 202

@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from aeops.plugins.github.sandbox import wrap_command
+
 TAIL_CHARS = 3000
 _SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"}
 
@@ -45,12 +47,12 @@ def make_workspace(repo: Path, dest: Path) -> Path:
 def run_pytest(workspace: Path, save_to: Path | None = None) -> tuple[int, str]:
     """Run pytest; return (exit_code, last 3000 chars). Full output goes to ``save_to``."""
     try:
-        proc = subprocess.run(
+        cmd, env = wrap_command(
             [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-header"],
-            cwd=workspace,
-            capture_output=True,
-            text=True,
-            timeout=120,
+            workspace.resolve(),
+        )
+        proc = subprocess.run(
+            cmd, cwd=workspace, capture_output=True, text=True, timeout=120, env=env
         )
         code, out = proc.returncode, proc.stdout + proc.stderr
     except subprocess.TimeoutExpired:

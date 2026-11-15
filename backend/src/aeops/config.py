@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     vault_token: str = ""
     secret_provider: str = "env"  # env | vault
     session_ttl_hours: int = 24
+    app_env: str = "production"  # dev | production (production refuses default secrets)
+    allowed_repo_roots: str = ""  # comma-separated; API only accepts repos under these
+    secrets_file: str = "data/secrets.enc"
+    secrets_key: str = ""  # Fernet key for SECRET_PROVIDER=file
+    approval_ttl_minutes: int = 60
     bcrypt_rounds: int = 12
     embedder: str = "auto"  # auto | fastembed | hash
     knowledge_enabled: bool = True
