@@ -1,0 +1,4 @@
+2026-11-14T10:00:00.1234567Z ##[group]Run pytest
+2026-11-14T10:00:01.0000000Z FAILED test_stats.py::test_average - assert 3.0 == 4
+2026-11-14T10:00:01.5000000Z   File "/home/runner/work/repo/repo/stats.py", line 7, in average
+2026-11-14T10:00:02.0000000Z ##[error]Process completed with exit code 1.

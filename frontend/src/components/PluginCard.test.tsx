@@ -80,3 +80,9 @@ test("credential form never re-shows stored values and clears input after save",
   expect((screen.getByLabelText("AWS_KEY") as HTMLInputElement).value).toBe("");
   expect(document.body.textContent).not.toContain("super-secret");
 });
+
+test("a passing validation note is not shown as a failure", () => {
+  renderCard({ installed: true, status: "ready", validation_detail: "no token: only local logs can be read" });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByText(/Validated: no token/)).toBeInTheDocument();
+});

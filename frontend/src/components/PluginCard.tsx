@@ -85,7 +85,12 @@ export function PluginCard({ plugin: p, isAdmin, onAction, onSaveCredentials, on
               </button>
             )}
           </div>
-          {p.validation_detail && <p className="bad" role="status">Validation failed: {p.validation_detail}</p>}
+          {p.validation_detail && p.status === "needs_validation" && (
+            <p className="bad" role="status">Validation failed: {p.validation_detail}</p>
+          )}
+          {p.validation_detail && p.status !== "needs_validation" && (
+            <p className="muted">Validated: {p.validation_detail}</p>
+          )}
         </>
       )}
     </article>
