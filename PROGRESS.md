@@ -41,7 +41,25 @@ metric, branch delivery (real git, hooks disabled), parallel stages with resourc
 Still NOT done: opening a GitHub PR, real Vault/Docker/real-LLM/real-AWS runs, Linux bwrap verification,
 Playwright end-to-end, automatic workspace deletion, the long-term vision (docs/vision.md).
 
-## Known issues / not verified
+## Full-code review (2026-11-15) - fixed
+A failing or raising `verify` now offers the revert (it used to abort the run with the change applied); a raising
+`revert` is reported instead of crashing; AWS alarms are scoped to the target instance (an unrelated alarm used
+to propose a reboot); opening a port to 0.0.0.0/0 is high risk; log masking no longer decrypts the secret file for
+every log record; "don't fix, just diagnose" is no longer read as a fix request; `aeops create-user` added (there was
+no way to create a non-admin login); sessions left "running" by a crash are reconciled at startup.
+
+## Known issues / not verified (found in the review, NOT fixed)
+- No per-user or per-resource authorisation: any logged-in user can point any plugin at any repo path under the allowed roots, any AWS instance or any table the plugin credentials can reach.
+- No login rate limiting or lockout; no JWT revocation (12 h); WebSocket token is in the URL; the token is kept in localStorage.
+- The admin password in the environment is only used when the admin row does not exist yet; changing it later has no effect.
+- A failed *execute* still offers a revert, which for AWS "start" means stopping an instance that may have been running already. The card shows it, but it is a poor default.
+- AWS verify after a reboot fails immediately if the alarm has not cleared yet (alarms lag); the keyword router over-selects plugins on ambiguous words (index, table, test, instance).
+- `deliver=branch` commits the whole workspace copy of the file, which includes any uncommitted local edits to that file.
+- The GitHub workspace copies the whole repository (including any .env or large files) under artifacts/ and nothing deletes it; no retention policy.
+- Full original file content is stored in the ledger/checkpoint as the revert action (large data in state).
+- Token usage in the audit log is cumulative per process, not per run. Recalled-fix store (off by default) saves raw user text.
+- Second parallel approval clicked immediately returns 409; WebSocket re-emits still-pending approval events after each decision.
+- Database revert drops the aeops-named index by name even if it pre-existed; blocker query text can appear on the card.
 - Session `mode` is derived from per-plugin follow-ups; the global `mode` key is no longer written by plugins.
 - Git operations for `deliver=branch` honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled, but custom filters are not): only use it on repositories you trust.
 - Deciding a second parallel card while the first decision's run is still active returns 409; retry after the first run settles.

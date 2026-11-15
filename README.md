@@ -62,6 +62,13 @@ cd backend && APP_ENV=dev ADMIN_PASSWORD=choose-one JWT_SECRET=$(openssl rand -h
 cd frontend && npm run dev          # http://localhost:5173, proxies /api to :8000
 ```
 
+Create logins for teammates (there is no sign-up page; the admin account comes from the environment):
+
+```bash
+cd backend && uv run aeops create-user alice            # prompts for a password
+cd backend && uv run aeops create-user bob --admin
+```
+
 If port 8000 is taken, start the API on another port and run the frontend with
 `API_TARGET=http://localhost:<port> npm run dev`. Sign in as `admin` with the password you set.
 In the Session page give a repository path (for example `backend/tests/fixtures/demo_repo`) and

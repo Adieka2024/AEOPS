@@ -20,6 +20,9 @@ class EncryptedFileSecretProvider:
         self._fernet = Fernet(key.encode())
         self._lock = threading.Lock()
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._seen: set[str] = set()
+        if self._path.exists():
+            self._seen = {v for d in self._load().values() for v in d.values() if v}
 
     def _load(self) -> dict[str, dict[str, str]]:
         if not self._path.exists():
@@ -42,11 +45,12 @@ class EncryptedFileSecretProvider:
             data = self._load()
             data.setdefault(plugin, {}).update(values)
             self._save(data)
+            self._seen.update(v for v in values.values() if v)
 
     def names(self, plugin: str) -> list[str]:
         with self._lock:
             return sorted(self._load().get(plugin, {}))
 
     def all_values(self) -> list[str]:
-        with self._lock:
-            return [v for d in self._load().values() for v in d.values() if v]
+        with self._lock:  # in-memory: called for every log record, must not touch the disk
+            return list(self._seen)

@@ -131,6 +131,7 @@ def test_reboot_is_not_revertible_and_flagged(env):
         MetricName="CPUUtilization",
         Namespace="AWS/EC2",
         Statistic="Average",
+        Dimensions=[{"Name": "InstanceId", "Value": env.instance}],
         Period=60,
         EvaluationPeriods=1,
         Threshold=1,
@@ -177,3 +178,27 @@ def test_missing_credentials_stop_before_any_aws_call(tmp_path):
 def test_terminate_is_never_offered():
     src = (Path(__file__).parents[2] / "src/aeops/plugins/aws/adapter.py").read_text()
     assert "terminate_instances" not in src.replace("never offered", "")
+
+
+def test_unrelated_alarm_does_not_trigger_a_reboot(env):
+    env.cw.put_metric_alarm(
+        AlarmName="other-db-cpu",
+        MetricName="CPUUtilization",
+        Namespace="AWS/RDS",
+        Statistic="Average",
+        Period=60,
+        EvaluationPeriods=1,
+        Threshold=1,
+        Dimensions=[{"Name": "DBInstanceIdentifier", "Value": "db-1"}],
+        ComparisonOperator="GreaterThanThreshold",
+    )
+    env.cw.set_alarm_state(AlarmName="other-db-cpu", StateValue="ALARM", StateReason="test")
+    r = env.start("aws instance looks odd, fix it")
+    assert "__interrupt__" not in r  # nothing proposed: the alarm belongs to another resource
+
+
+def test_opening_a_port_to_the_whole_internet_is_high_risk(env):
+    gid = env.ec2.create_security_group(GroupName="open", Description="d")["GroupId"]
+    rule = {"group_id": gid, "port": 22, "cidr": "0.0.0.0/0"}
+    c = card(env.start("aws security group blocks traffic, fix it", expected_ingress=rule))
+    assert c["risk_level"] == "high"

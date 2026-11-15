@@ -73,7 +73,15 @@ class AwsAdapter:
     def _alarms(self, ctx: Any, t: dict[str, Any]) -> list[str]:
         cw = _client(ctx, t, "cloudwatch")
         resp = cw.describe_alarms(StateValue="ALARM")
-        return [a["AlarmName"] for a in resp["MetricAlarms"]]
+        iid = t.get("instance_id")
+        return sorted(  # only alarms on THIS instance; unrelated alarms must not trigger a reboot
+            a["AlarmName"]
+            for a in resp["MetricAlarms"]
+            if any(
+                d.get("Name") == "InstanceId" and d.get("Value") == iid
+                for d in a.get("Dimensions", [])
+            )
+        )
 
     def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
         t = self._t(state)
@@ -141,7 +149,7 @@ class AwsAdapter:
                 ),
                 diff_or_command=f"ec2:AuthorizeSecurityGroupIngress {json.dumps(rule)}",
                 reason="expected ingress rule is missing",
-                risk_level="medium",
+                risk_level="high" if rule["cidr"] in ("0.0.0.0/0", "::/0") else "medium",
                 resources=[f"sg:{rule['group_id']}"],
                 revert_action={"op": "revoke", "rule": rule},
                 revertible=True,

@@ -62,6 +62,12 @@ class SessionRepo:
                 for r in rows
             ]
 
+    def running_ids(self) -> list[str]:
+        with self.sf() as s:
+            return list(
+                s.scalars(select(SessionRow.thread_id).where(SessionRow.status == "running"))
+            )
+
     def sweep_expired(self) -> int:
         with self.sf.begin() as s:
             res = s.execute(

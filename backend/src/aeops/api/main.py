@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from aeops.api import ws
 from aeops.api.auth import hash_password
-from aeops.api.deps import AppState
+from aeops.api.deps import AppState, pending_interrupts
 from aeops.api.events import EventHub
 from aeops.api.routes import core, sessions
 from aeops.api.runner import Runner
@@ -86,6 +86,24 @@ def build_state(
     )
 
 
+def reconcile_sessions(state: AppState) -> int:
+    """A crash can leave a session stuck 'running'; rebuild its status from the checkpoint."""
+    fixed = 0
+    for tid in state.sessions.running_ids():
+        if state.runner.is_active(tid):
+            continue
+        kinds = [i.get("type") for i in pending_interrupts(state, tid)]
+        if "approval_required" in kinds:
+            status = "waiting_approval"
+        elif "followup_required" in kinds:
+            status = "waiting_followup"
+        else:
+            status = "failed"  # interrupted mid-run with nothing to resume; start again
+        state.sessions.set_status(tid, status)
+        fixed += 1
+    return fixed
+
+
 def create_app(
     settings: Settings | None = None, registry: PluginRegistry | None = None, llm: Any = None
 ) -> FastAPI:
@@ -95,6 +113,7 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         state.hub.loop = asyncio.get_running_loop()
         state.sessions.sweep_expired()
+        reconcile_sessions(state)
         yield
 
     app = FastAPI(title="AEOps", lifespan=lifespan)

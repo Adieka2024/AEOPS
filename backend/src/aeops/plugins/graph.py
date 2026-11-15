@@ -19,7 +19,7 @@ from langgraph.types import interrupt
 from aeops.core.intent import detect_mode
 from aeops.core.state import EngineState
 from aeops.errors import NotApproved, ProposalRefused
-from aeops.plugins.base import Diagnosis, PluginAdapter, Proposal
+from aeops.plugins.base import Diagnosis, ExecResult, PluginAdapter, Proposal, VerifyResult
 from aeops.plugins.context import Runtime, ToolContext
 from aeops.plugins.ledger import ActionRecord
 
@@ -263,8 +263,6 @@ def build_plugin_graph(
         except NotApproved:
             raise
         except Exception as exc:
-            from aeops.plugins.base import ExecResult
-
             res = ExecResult(ok=False, detail=f"{type(exc).__name__}")
         rt.ledger.set_status(p["action_id"], "executed" if res.ok else "failed")
         rt.audit.append(state["thread_id"], "executed", {"ok": res.ok}, p["action_id"])
@@ -281,7 +279,10 @@ def build_plugin_graph(
     def verify(state: EngineState) -> dict[str, Any]:
         p = pc(state)
         proposal = Proposal.model_validate(p["proposal"])
-        res = adapter.verify(ctx(state), proposal)
+        try:
+            res = adapter.verify(ctx(state), proposal)
+        except Exception as exc:  # a broken check is a failed check: offer the revert
+            res = VerifyResult(passed=False, detail=f"verification error: {type(exc).__name__}")
         rt.audit.append(state["thread_id"], "verified", {"passed": res.passed}, p["action_id"])
         rt.events.emit(
             state["thread_id"],
@@ -312,7 +313,12 @@ def build_plugin_graph(
     def revert(state: EngineState) -> dict[str, Any]:
         p = pc(state)
         c = ctx(state).approved("revert", p["action_id"])
-        res = adapter.revert(c, Proposal.model_validate(p["proposal"]))
+        try:
+            res = adapter.revert(c, Proposal.model_validate(p["proposal"]))
+        except NotApproved:
+            raise
+        except Exception as exc:
+            res = ExecResult(ok=False, detail=f"{type(exc).__name__}")
         if res.ok:
             rt.ledger.set_status(p["action_id"], "reverted")
         rt.audit.append(state["thread_id"], "reverted", {"ok": res.ok}, p["action_id"])
