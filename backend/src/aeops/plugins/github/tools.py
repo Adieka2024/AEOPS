@@ -117,3 +117,31 @@ def fingerprint_repo(repo: Path) -> str:
         h.update(rel.encode())
         h.update((repo / rel).read_bytes())
     return h.hexdigest()[:16]
+
+
+def fingerprint_scoped(repo: Path) -> str:
+    """Hash only what a test run depends on: test files, conftest and the local modules they import.
+
+    An unrelated file edited elsewhere in the repo does not change this fingerprint, so it does
+    not cause a false void. Falls back to the whole repo when no tests are found.
+    """
+    files = _py_files(repo)
+    seeds = [f for f in files if Path(f).name == "conftest.py" or is_helper(f)]
+    if not seeds:
+        return fingerprint_repo(repo)
+    included: set[str] = set()
+    stack = list(seeds)
+    while stack:
+        f = stack.pop()
+        if f in included:
+            continue
+        included.add(f)
+        for mod in _imported_modules(repo / f):
+            for cand in (f"{mod}.py", f"{mod}/__init__.py"):
+                if cand in files and cand not in included:
+                    stack.append(cand)
+    h = hashlib.sha256()
+    for rel in sorted(included):
+        h.update(rel.encode())
+        h.update((repo / rel).read_bytes())
+    return h.hexdigest()[:16]

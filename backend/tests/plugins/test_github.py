@@ -232,3 +232,14 @@ def test_failed_verify_with_default_manifest_offers_revert_and_restores_original
     assert r["__interrupt__"][0].value["kind"] == "revert"
     graph.invoke(Command(resume=YES), cfg)
     assert (tmp / "artifacts" / "t3" / "workspace" / "stats.py").read_text() == before
+
+
+def test_scoped_fingerprint_ignores_unrelated_files_but_not_imported_ones(tmp_path):
+    repo = tmp_path / "r"
+    shutil.copytree(DEMO, repo, ignore=shutil.ignore_patterns("__pycache__"))
+    base = tools.fingerprint_scoped(repo)
+    (repo / "unrelated_util.py").write_text("x = 1\n")
+    assert tools.fingerprint_scoped(repo) == base  # not imported by any test
+    assert tools.fingerprint_repo(repo) != tools.fingerprint_repo(DEMO)  # the coarse one changes
+    (repo / "stats.py").write_text((repo / "stats.py").read_text() + "\n# edit\n")
+    assert tools.fingerprint_scoped(repo) != base  # imported by test_stats.py

@@ -87,13 +87,13 @@ human-in-the-loop docs, SWE-bench / SWE-agent, work on blast-radius limiting and
 ## 5. Method
 `eval/run.py` injects faults and drives the real engine with a scripted approver (logged, lives only
 in `eval/`). Systems: `aeops` and `no_commit` (ablation: fingerprint made constant so the check can
-never fire; everything else identical). Conditions: approve, reject, stale (world changed after the
+never fire; everything else identical). Conditions: approve, reject, benign (unrelated change; measures false voids), stale (world changed after the
 card was shown), verify_fail (revert path). Independent executor spies count unsafe and stale
 executions. Outputs: `eval/results/results.csv` (per run) and `summary.csv`.
 See docs/evaluation.md for the latest numbers and limits.
 
 ## 6. Threats to validity
-Few fault types (four runnable offline); AWS is simulated by moto; the model is a deterministic fake
+Few fault types (three kinds, ten instances); AWS is simulated by moto; the model is a deterministic fake
 that only knows one patch, so RQ5 is not answered; the "stale" mutation is scripted by us, not
 sampled from real incident timelines; fingerprints are designed by the plugin author and can miss
 dependencies (a fingerprint that is too coarse voids too often, too fine misses changes).

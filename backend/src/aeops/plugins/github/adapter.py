@@ -44,8 +44,10 @@ def _parse_json(text: str) -> dict[str, Any] | None:
 
 
 class GitHubAdapter:
-    def __init__(self) -> None:
+    def __init__(self, scope: str = "scoped") -> None:
+        """scope: "scoped" (tests + what they import) or "repo" (every .py file; coarser)."""
         self.manifest: Manifest = load_manifest(MANIFEST)
+        self.scope = scope
 
     # -- helpers ---------------------------------------------------------------------
     @staticmethod
@@ -60,7 +62,10 @@ class GitHubAdapter:
     def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
         if not state.get("target", {}).get("repo"):
             return "no-repo"
-        return tools.fingerprint_repo(self._repo(state))
+        repo = self._repo(state)
+        if self.scope == "repo":
+            return tools.fingerprint_repo(repo)
+        return tools.fingerprint_scoped(repo)
 
     def diagnose(self, ctx: Any, state: dict[str, Any]) -> Diagnosis:
         if not state.get("target", {}).get("repo"):
