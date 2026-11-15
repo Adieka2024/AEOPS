@@ -47,12 +47,18 @@ def wire_services(rt: Runtime, settings: Settings) -> Runtime:
     provider = rt.secrets
     install_log_masking(lambda: list(getattr(provider, "all_values", lambda: [])()))
     if settings.knowledge_enabled:
+        from aeops.knowledge.scrub import make_scrubber
         from aeops.knowledge.store import KnowledgeStore, default_embedder
 
         store = KnowledgeStore(
             path=settings.qdrant_path, embedder=default_embedder(settings.embedder)
         )
-        rt.recall, rt.on_verified = store.recall, store.on_verified
+        store.scrub = make_scrubber(lambda: list(getattr(provider, "all_values", lambda: [])()))
+        rt.recall, rt.on_verified, rt.on_incident = (
+            store.recall,
+            store.on_verified,
+            store.on_incident,
+        )
         rt.knowledge = store
     if rt.llm is not None:
         rt.classifier = make_llm_classifier(rt.llm.small())

@@ -51,6 +51,8 @@ class Ctx:
         self._ws, self._chat = ws, chat
         self.knowledge_hint = None
         self.target = {}
+        self.findings = []
+        self.knowledge = None
         self.thread_id = "t"
 
     def artifact_dir(self):

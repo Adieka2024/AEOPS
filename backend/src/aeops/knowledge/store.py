@@ -6,10 +6,13 @@ import hashlib
 import math
 import re
 import uuid
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
+
+from aeops.knowledge.scrub import make_scrubber
 
 COLLECTION = "incidents"
 
@@ -81,15 +84,25 @@ def default_embedder(kind: str = "auto") -> Embedder:
 
 
 class KnowledgeStore:
+    """Structured knowledge records. Kinds:
+
+    fix            a verified fix (read: recalled as a suggestion for similar problems)
+    incident       an unhealthy diagnosis with no verified fix (read: recalled, clearly labelled)
+    dependency_map import graph of a repository (read: tells the patch prompt who depends on a file)
+    Everything is scrubbed of secrets before it is stored.
+    """
+
     def __init__(
         self,
         path: str | None = None,
         embedder: Embedder | None = None,
         threshold: float = 0.35,
         client: Any = None,
+        scrub: Callable[[str], str] | None = None,
     ) -> None:
         self.embedder = embedder or HashEmbedder()
         self.threshold = threshold
+        self.scrub = scrub or make_scrubber()
         self.client = client or (QdrantClient(path=path) if path else QdrantClient(":memory:"))
         if not self.client.collection_exists(COLLECTION):
             self.client.create_collection(
@@ -97,43 +110,83 @@ class KnowledgeStore:
                 vectors_config=VectorParams(size=self.embedder.dim, distance=Distance.COSINE),
             )
 
-    def upsert(self, problem: str, plugin: str, fix_summary: str, diagnosis: str = "") -> None:
-        vec = self.embedder.embed([problem])[0]
+    # -- writing -----------------------------------------------------------------------------
+    def put_record(self, kind: str, key: str, text: str, payload: dict[str, Any]) -> None:
+        """Insert or replace the record (kind, key). ``text`` is what gets embedded."""
+        clean = self.scrub(text)
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{kind}:{key}"))
         self.client.upsert(
             COLLECTION,
             points=[
                 PointStruct(
-                    id=str(uuid.uuid4()),
-                    vector=vec,
-                    payload={
-                        "problem": problem,
-                        "plugin": plugin,
-                        "fix": fix_summary,
-                        "diagnosis": diagnosis,
-                    },
+                    id=point_id,
+                    vector=self.embedder.embed([clean])[0],
+                    payload={"kind": kind, "key": key, **payload},
                 )
             ],
         )
 
-    def search(self, text: str, top: int = 3) -> list[dict[str, Any]]:
-        vec = self.embedder.embed([text])[0]
-        hits = self.client.query_points(COLLECTION, query=vec, limit=top).points
-        return [
+    def upsert(self, problem: str, plugin: str, fix_summary: str, diagnosis: str = "") -> None:
+        problem, fix_summary = self.scrub(problem), self.scrub(fix_summary)
+        self.put_record(
+            "fix",
+            f"{plugin}:{problem}",
+            problem,
             {
-                "summary": (
-                    f"[{h.payload['plugin']}] '{h.payload['problem']}' "
-                    f"was fixed by: {h.payload['fix']}"
-                ),
-                "score": round(float(h.score), 3),
-            }
-            for h in hits
-            if h.score >= self.threshold
-        ]
+                "problem": problem,
+                "plugin": plugin,
+                "fix": fix_summary,
+                "diagnosis": self.scrub(diagnosis),
+            },
+        )
 
-    # -- hooks wired into Runtime --------------------------------------------------------
+    def record_incident(self, plugin: str, problem: str, diagnosis: str) -> None:
+        problem = self.scrub(problem)
+        self.put_record(
+            "incident",
+            f"{plugin}:{problem}",
+            problem,
+            {"problem": problem, "plugin": plugin, "diagnosis": self.scrub(diagnosis)},
+        )
+
+    def put_dependency_map(self, repo_key: str, mapping: dict[str, list[str]]) -> None:
+        names = ", ".join(sorted(mapping)[:40])
+        self.put_record("dependency_map", repo_key, f"dependency map of {names}", {"map": mapping})
+
+    # -- reading -----------------------------------------------------------------------------
+    def get_dependency_map(self, repo_key: str) -> dict[str, list[str]] | None:
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dependency_map:{repo_key}"))
+        got = self.client.retrieve(COLLECTION, ids=[point_id], with_payload=True)
+        return dict(got[0].payload["map"]) if got else None
+
+    def search(
+        self, text: str, top: int = 3, kinds: tuple[str, ...] = ("fix", "incident")
+    ) -> list[dict[str, Any]]:
+        vec = self.embedder.embed([self.scrub(text)])[0]
+        hits = self.client.query_points(COLLECTION, query=vec, limit=top * 3).points
+        out = []
+        for h in hits:
+            kind = h.payload.get("kind", "fix")  # records written before kinds existed are fixes
+            if h.score < self.threshold or kind not in kinds:
+                continue
+            p = h.payload
+            if kind == "fix":
+                summary = f"[{p['plugin']}] '{p['problem']}' was fixed by: {p['fix']}"
+            else:
+                summary = (
+                    f"[{p['plugin']}] '{p['problem']}' was seen before (diagnosis: "
+                    f"{p['diagnosis']}); no verified fix is recorded"
+                )
+            out.append({"summary": summary, "score": round(float(h.score), 3), "kind": kind})
+        return out[:top]
+
+    # -- hooks wired into Runtime ------------------------------------------------------------
     def recall(self, text: str) -> str | None:
         hits = self.search(text)
         return " | ".join(h["summary"] for h in hits)[:600] if hits else None
 
     def on_verified(self, thread_id: str, plugin: str, problem: str, fix_summary: str) -> None:
         self.upsert(problem, plugin, fix_summary)
+
+    def on_incident(self, thread_id: str, plugin: str, problem: str, diagnosis: str) -> None:
+        self.record_incident(plugin, problem, diagnosis)

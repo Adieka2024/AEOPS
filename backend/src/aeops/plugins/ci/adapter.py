@@ -20,7 +20,7 @@ from aeops.errors import MissingCredential
 from aeops.plugins.base import Diagnosis, Proposal, ToolSpec, ValidationResult
 from aeops.plugins.ci import logs
 from aeops.plugins.ci.client import ActionsClient, CiError, parse_run_url, valid_repo
-from aeops.plugins.github import tools
+from aeops.plugins.github import depmap, tools
 from aeops.plugins.github.adapter import GitHubAdapter
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
@@ -193,6 +193,8 @@ class CiAdapter(GitHubAdapter):
                     ),
                 )
         ws = tools.make_workspace(repo, self._workspace(ctx))
+        if ctx.knowledge is not None:
+            ctx.knowledge.put_dependency_map(str(repo), depmap.build_dependency_map(ws))
         code, local_tail = tools.run_pytest(ws, save_to=ctx.artifact_dir() / "reproduce.txt")
         if code == 0:
             return Diagnosis(

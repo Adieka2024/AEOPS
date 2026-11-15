@@ -30,10 +30,17 @@ def plugin_node(name: str, sub: CompiledStateGraph[Any, Any, Any, Any]) -> Any:
 
     def node(state: EngineState) -> dict[str, Any]:
         out = sub.invoke(state)
-        return {
-            "plugin_context": {name: out["plugin_context"].get(name, {})},
+        own = out["plugin_context"].get(name, {})
+        diag = own.get("diagnosis")
+        result: dict[str, Any] = {
+            "plugin_context": {name: own},
             "replies": out.get("replies", []),
         }
+        if diag:  # only this plugin's own finding goes back, never a copy of the others'
+            result["findings"] = [
+                {"plugin": name, "summary": diag["summary"][:300], "healthy": diag["healthy"]}
+            ]
+        return result
 
     return node
 

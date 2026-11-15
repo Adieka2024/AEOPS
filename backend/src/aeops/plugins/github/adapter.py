@@ -18,7 +18,7 @@ from aeops.plugins.base import (
     ValidationResult,
     VerifyResult,
 )
-from aeops.plugins.github import prompts, tools
+from aeops.plugins.github import depmap, prompts, tools
 from aeops.plugins.github.guardrails import check_patch
 from aeops.plugins.registry import load_manifest
 
@@ -76,6 +76,19 @@ class GitHubAdapter:
     def _workspace(self, ctx: Any) -> Path:
         return ctx.artifact_dir() / self._ws_name
 
+    def _context(self, ctx: Any, target: str) -> list[str]:
+        """Earlier findings and the files that import the target (from the knowledge store)."""
+        out = [f"[{f['plugin']}] {f['summary']}" for f in ctx.findings]
+        store = ctx.knowledge
+        repo_key = str(Path(ctx.target["repo"]).resolve()) if ctx.target.get("repo") else None
+        if store is not None and repo_key:
+            mapping = store.get_dependency_map(repo_key)
+            if mapping:
+                deps = depmap.dependents(mapping, target)
+                if deps:
+                    out.append(f"{target} is imported by: {', '.join(deps)}")
+        return out
+
     def tools(self) -> list[ToolSpec]:
         return [
             ToolSpec(
@@ -132,6 +145,8 @@ class GitHubAdapter:
             )
         repo = self._repo(state)
         ws = tools.make_workspace(repo, self._workspace(ctx))
+        if ctx.knowledge is not None:  # remember the import graph; read again at propose time
+            ctx.knowledge.put_dependency_map(str(repo), depmap.build_dependency_map(ws))
         full = ctx.artifact_dir() / "pytest_output.txt"
         code, tail = tools.run_pytest(ws, save_to=full)
         if code == 0:
@@ -159,7 +174,13 @@ class GitHubAdapter:
         chat = ctx.llm.large()
         reply = _parse_json(
             chat.complete(
-                prompts.build(diagnosis.data["log_tail"], target, original, hint=ctx.knowledge_hint)
+                prompts.build(
+                    diagnosis.data["log_tail"],
+                    target,
+                    original,
+                    hint=ctx.knowledge_hint,
+                    context=self._context(ctx, target),
+                )
             )
         )
         if reply is None:  # retry once with a stricter prompt
@@ -171,6 +192,7 @@ class GitHubAdapter:
                         original,
                         strict=True,
                         hint=ctx.knowledge_hint,
+                        context=self._context(ctx, target),
                     )
                 )
             )

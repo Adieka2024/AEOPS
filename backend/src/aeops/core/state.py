@@ -31,3 +31,4 @@ class EngineState(TypedDict, total=False):
     stage_index: int
     plugin_context: Annotated[dict[str, dict[str, Any]], merge_plugin_context]
     replies: Annotated[list[str], operator.add]
+    findings: Annotated[list[dict[str, Any]], operator.add]  # diagnoses of earlier stages

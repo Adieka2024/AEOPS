@@ -53,6 +53,7 @@ def build_plugin_graph(
             name,
             knowledge_hint=state.get("knowledge_summary"),
             target=dict(state.get("target", {})),
+            findings=list(state.get("findings", [])),
         )
 
     def reply(text: str) -> list[str]:
@@ -98,6 +99,8 @@ def build_plugin_graph(
         }
         fp = adapter.fingerprint(c, dict(with_diag))
         rt.audit.append(state["thread_id"], "diagnosis", {"plugin": name, "healthy": diag.healthy})
+        if not diag.healthy and rt.on_incident:
+            rt.on_incident(state["thread_id"], name, state.get("user_input", ""), diag.summary)
         rt.events.emit(
             state["thread_id"],
             "diagnosis",

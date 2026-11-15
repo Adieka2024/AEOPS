@@ -47,6 +47,7 @@ class Runtime:
     # hooks (P8): recall(text)->str|None ; on_verified(thread_id, plugin, summary)
     recall: Callable[[str], str | None] | None = None
     on_verified: Callable[[str, str, str, str], None] | None = None
+    on_incident: Callable[[str, str, str, str], None] | None = None
     classifier: Callable[[str, list[str]], list[str]] | None = None
     knowledge: Any = None
     approval_ttl_minutes: int = 60
@@ -66,14 +67,20 @@ class ToolContext:
         approved_kind: str | None = None,
         knowledge_hint: str | None = None,
         target: dict[str, Any] | None = None,
+        findings: list[dict[str, Any]] | None = None,
     ) -> None:
         self.knowledge_hint = knowledge_hint
+        self.findings: list[dict[str, Any]] = findings or []
         self.target: dict[str, Any] = target or {}
         self._rt = rt
         self.thread_id = thread_id
         self.plugin = plugin
         self._approved_action = approved_action
         self._approved_kind = approved_kind
+
+    @property
+    def knowledge(self) -> Any:
+        return self._rt.knowledge
 
     @property
     def llm(self) -> Any:
@@ -91,6 +98,7 @@ class ToolContext:
             approved_kind=kind,
             knowledge_hint=self.knowledge_hint,
             target=self.target,
+            findings=self.findings,
         )
 
     def require_approval(self, kind: str) -> str:
