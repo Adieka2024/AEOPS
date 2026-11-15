@@ -47,6 +47,7 @@ class Runtime:
     recall: Callable[[str], str | None] | None = None
     on_verified: Callable[[str, str, str, str], None] | None = None
     classifier: Callable[[str, list[str]], list[str]] | None = None
+    knowledge: Any = None
 
 
 class ToolContext:
@@ -60,7 +61,9 @@ class ToolContext:
         *,
         approved_action: str | None = None,
         approved_kind: str | None = None,
+        knowledge_hint: str | None = None,
     ) -> None:
+        self.knowledge_hint = knowledge_hint
         self._rt = rt
         self.thread_id = thread_id
         self.plugin = plugin
@@ -76,7 +79,12 @@ class ToolContext:
         if not self._rt.ledger.is_approved(action_id, kind):
             raise NotApproved(f"no approved {kind} record for action {action_id}")
         return ToolContext(
-            self._rt, self.thread_id, self.plugin, approved_action=action_id, approved_kind=kind
+            self._rt,
+            self.thread_id,
+            self.plugin,
+            approved_action=action_id,
+            approved_kind=kind,
+            knowledge_hint=self.knowledge_hint,
         )
 
     def require_approval(self, kind: str) -> str:

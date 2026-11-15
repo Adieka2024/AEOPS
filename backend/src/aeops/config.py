@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     secret_provider: str = "env"  # env | vault
     session_ttl_hours: int = 24
     bcrypt_rounds: int = 12
+    embedder: str = "auto"  # auto | fastembed | hash
+    knowledge_enabled: bool = True
 
 
 @lru_cache

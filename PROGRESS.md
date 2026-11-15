@@ -12,7 +12,9 @@ Last updated: 2026-11-15
 | P4 Persistence + audit | done (restart-resume test passes) |
 | P5 API + WS | done (401/403/409/410 + WS tests) |
 | P6 Web UI | done (Vitest 7 tests; manually verified in browser pane at 375px and 1280px incl. refresh while approval pending; Playwright e2e NOT written) |
-| P7-P13 | not started |
+| P7 Secrets | done (canary test; Vault verified only against a fake hvac client) |
+| P8 Tiers + knowledge | done (hash embedder in tests; fastembed unverified) |
+| P9-P13 | not started |
 
 ## Decisions
 - 2026-11-15: uv + Python 3.12; embeddings behind an interface (fake in tests); Postgres tests behind a marker.

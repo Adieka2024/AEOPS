@@ -40,7 +40,9 @@ def build_plugin_graph(
         return {"plugin_context": {name: kw}}
 
     def ctx(state: EngineState) -> ToolContext:
-        return ToolContext(rt, state["thread_id"], name)
+        return ToolContext(
+            rt, state["thread_id"], name, knowledge_hint=state.get("knowledge_summary")
+        )
 
     def reply(text: str) -> list[str]:
         return [f"[{name}] {text}"]

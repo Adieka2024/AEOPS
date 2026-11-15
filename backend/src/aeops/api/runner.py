@@ -43,6 +43,9 @@ class Runner:
             self.sessions.set_status(thread_id, "running")
             result = self.graph.invoke(payload, cfg)
             mode = result.get("mode")
+            usage = getattr(self.rt.llm, "token_usage", lambda: {})()
+            if usage.get("input", 0) + usage.get("output", 0) > 0:
+                self.rt.audit.append(thread_id, "token_usage", usage)
             if result.get("__interrupt__"):
                 p = result["__interrupt__"][0].value
                 ev.emit(thread_id, p["type"], {k: v for k, v in p.items() if k != "type"})

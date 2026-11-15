@@ -13,7 +13,7 @@ from aeops.persistence.models import SessionRow
 from aeops.plugins.registry import PluginRegistry
 from tests.helpers import FakePlugin
 
-DEMO = Path(__file__).resolve().parents[1] / "fixtures" / "demo_repo"
+DEMO = Path(__file__).resolve().parents[0] / "fixtures" / "demo_repo"
 
 
 class Api:
@@ -48,6 +48,8 @@ def make_api(tmp_path):
             admin_password="adminpw",
             jwt_secret="test-secret-test-secret-test-secret-32b",
             bcrypt_rounds=4,
+            qdrant_path=str(tmp_path / "qdrant"),
+            embedder="hash",
         )
         app = create_app(s, registry)
         client = TestClient(app)

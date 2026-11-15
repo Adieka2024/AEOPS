@@ -80,12 +80,20 @@ class GitHubAdapter:
         original = (ws / target).read_text()
         chat = ctx.llm.large()
         reply = _parse_json(
-            chat.complete(prompts.build(diagnosis.data["log_tail"], target, original))
+            chat.complete(
+                prompts.build(diagnosis.data["log_tail"], target, original, hint=ctx.knowledge_hint)
+            )
         )
         if reply is None:  # retry once with a stricter prompt
             reply = _parse_json(
                 chat.complete(
-                    prompts.build(diagnosis.data["log_tail"], target, original, strict=True)
+                    prompts.build(
+                        diagnosis.data["log_tail"],
+                        target,
+                        original,
+                        strict=True,
+                        hint=ctx.knowledge_hint,
+                    )
                 )
             )
         if reply is None:

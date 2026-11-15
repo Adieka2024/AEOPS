@@ -16,7 +16,7 @@ from aeops.api.deps import AppState
 from aeops.api.events import EventHub
 from aeops.api.routes import core, sessions
 from aeops.api.runner import Runner
-from aeops.app import build_registry
+from aeops.app import build_registry, wire_services
 from aeops.config import Settings, get_settings
 from aeops.core.engine import build_engine
 from aeops.errors import AlreadyDecided, MissingCredential, NotApproved, SessionExpired
@@ -27,7 +27,6 @@ from aeops.persistence.repos import SqlAudit, SqlLedger, UserRepo, sync_plugins
 from aeops.persistence.sessions import SessionRepo
 from aeops.plugins.context import Runtime
 from aeops.plugins.registry import PluginRegistry
-from aeops.secrets.env import EnvSecretProvider
 
 
 def build_state(
@@ -46,10 +45,10 @@ def build_state(
         ledger=ledger,
         audit=audit,
         events=hub,
-        secrets=EnvSecretProvider(),
         artifacts_dir=Path(settings.artifacts_dir),
         llm=llm or LLMClient(settings),
     )
+    wire_services(rt, settings)
     graph = build_engine(rt, make_checkpointer(settings.checkpoint_path))
     sessions_repo = SessionRepo(sf, settings.session_ttl_hours)
     users = UserRepo(sf)

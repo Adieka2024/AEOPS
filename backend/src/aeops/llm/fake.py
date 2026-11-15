@@ -13,9 +13,13 @@ class FakeChat:
     def __init__(self, tier: str = "large") -> None:
         self.tier = tier
         self.calls = 0
+        self.prompts: list[str] = []
 
     def complete(self, prompt: str) -> str:
         self.calls += 1
+        self.prompts.append(prompt)
+        if "Choose which plugins" in prompt:
+            return "[]"  # fake classifier is always unsure
         m = re.search(rf"FILE: (\S+)\n{_BEGIN}\n(.*?)\n{_END}", prompt, re.S)
         if not m:
             return json.dumps({"file": "", "content": "", "explanation": "no file given"})
