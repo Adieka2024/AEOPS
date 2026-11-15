@@ -1,0 +1,103 @@
+"""FastAPI application factory. Run: uvicorn aeops.api.main:create_app --factory"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from aeops.api import ws
+from aeops.api.auth import hash_password
+from aeops.api.deps import AppState
+from aeops.api.events import EventHub
+from aeops.api.routes import core, sessions
+from aeops.api.runner import Runner
+from aeops.app import build_registry
+from aeops.config import Settings, get_settings
+from aeops.core.engine import build_engine
+from aeops.errors import AlreadyDecided, MissingCredential, NotApproved, SessionExpired
+from aeops.llm.client import LLMClient
+from aeops.persistence.checkpointer import make_checkpointer
+from aeops.persistence.db import make_engine, make_session_factory, migrate
+from aeops.persistence.repos import SqlAudit, SqlLedger, UserRepo, sync_plugins
+from aeops.persistence.sessions import SessionRepo
+from aeops.plugins.context import Runtime
+from aeops.plugins.registry import PluginRegistry
+from aeops.secrets.env import EnvSecretProvider
+
+
+def build_state(
+    settings: Settings, registry: PluginRegistry | None = None, llm: Any = None
+) -> AppState:
+    migrate(settings.database_url)
+    sf = make_session_factory(make_engine(settings.database_url))
+    reg = registry or build_registry()
+    sync_plugins(sf, reg)
+    hub = EventHub()
+    ledger, audit = SqlLedger(sf), SqlAudit(sf)
+    from pathlib import Path
+
+    rt = Runtime(
+        registry=reg,
+        ledger=ledger,
+        audit=audit,
+        events=hub,
+        secrets=EnvSecretProvider(),
+        artifacts_dir=Path(settings.artifacts_dir),
+        llm=llm or LLMClient(settings),
+    )
+    graph = build_engine(rt, make_checkpointer(settings.checkpoint_path))
+    sessions_repo = SessionRepo(sf, settings.session_ttl_hours)
+    users = UserRepo(sf)
+    if users.by_username(settings.admin_username) is None:
+        users.create(
+            settings.admin_username,
+            hash_password(settings.admin_password, settings.bcrypt_rounds),
+            "admin",
+        )
+    return AppState(
+        settings,
+        sf,
+        rt,
+        graph,
+        sessions_repo,
+        users,
+        hub,
+        Runner(graph, rt, sessions_repo),
+        ledger,
+        audit,
+    )
+
+
+def create_app(
+    settings: Settings | None = None, registry: PluginRegistry | None = None, llm: Any = None
+) -> FastAPI:
+    state = build_state(settings or get_settings(), registry, llm)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        state.hub.loop = asyncio.get_running_loop()
+        state.sessions.sweep_expired()
+        yield
+
+    app = FastAPI(title="AEOps", lifespan=lifespan)
+    app.state.aeops = state
+    app.include_router(core.router, prefix="/api")
+    app.include_router(sessions.router, prefix="/api")
+    app.include_router(ws.router, prefix="/api")
+
+    def _handler(code: int):  # type: ignore[no-untyped-def]
+        async def h(_: Request, exc: Exception) -> JSONResponse:
+            return JSONResponse({"detail": str(exc)}, status_code=code)
+
+        return h
+
+    app.add_exception_handler(NotApproved, _handler(403))
+    app.add_exception_handler(SessionExpired, _handler(410))
+    app.add_exception_handler(AlreadyDecided, _handler(409))
+    app.add_exception_handler(MissingCredential, _handler(422))
+    return app

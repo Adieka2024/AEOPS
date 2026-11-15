@@ -9,6 +9,6 @@ test:
 check: lint test
 	@if [ -f frontend/package.json ]; then cd frontend && npm run build && npm test; fi
 run:
-	cd backend && uv run uvicorn aeops.api.main:app --reload
+	cd backend && uv run uvicorn aeops.api.main:create_app --factory --reload
 demo-cli:
 	cd backend && uv run aeops chat --repo tests/fixtures/demo_repo

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     vault_token: str = ""
     secret_provider: str = "env"  # env | vault
     session_ttl_hours: int = 24
+    bcrypt_rounds: int = 12
 
 
 @lru_cache

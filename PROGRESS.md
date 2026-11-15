@@ -10,7 +10,7 @@ Last updated: 2026-11-15
 | P2 Gate + plugin graph + engine | done (safety suite green) |
 | P3 GitHub plugin + CLI | done (TC1-TC5 as tests/plugins/test_github.py) |
 | P4 Persistence + audit | done (restart-resume test passes) |
-| P5 API + WS | in progress |
+| P5 API + WS | done (401/403/409/410 + WS tests) |
 | P6-P13 | not started |
 
 ## Decisions

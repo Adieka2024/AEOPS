@@ -41,9 +41,17 @@ class GitHubAdapter:
 
     # -- adapter methods -------------------------------------------------------------
     def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
+        if not state.get("target", {}).get("repo"):
+            return "no-repo"
         return tools.fingerprint_repo(self._repo(state))
 
     def diagnose(self, ctx: Any, state: dict[str, Any]) -> Diagnosis:
+        if not state.get("target", {}).get("repo"):
+            return Diagnosis(
+                plugin="github",
+                summary="Please give the repository path in target.repo so I can run its tests.",
+                healthy=True,
+            )
         repo = self._repo(state)
         ws = tools.make_workspace(repo, self._workspace(ctx))
         full = ctx.artifact_dir() / "pytest_output.txt"
