@@ -17,7 +17,7 @@ Last updated: 2026-11-15
 | P9 AWS plugin | done on moto |
 | P10 Database plugin | done; verified against a real local PostgreSQL 18 cluster |
 | Commit-time validation (research contribution) | done; tests in tests/integration/test_engine.py |
-| P11 Parallel stages, resource locks, PR mode | NOT started (future work) |
+| P11 Parallel stages, resource locks, branch delivery | done (tests/integration/test_parallel.py, test_github_branch.py); GitHub PR opening NOT done |
 | P12 Evaluation | harness + 4-fault results done (docs/evaluation.md); SWE-bench subset and real-model runs NOT done |
 | P13 Docker/deploy hardening | NOT done (no Docker daemon available during development) |
 
@@ -35,8 +35,11 @@ Last updated: 2026-11-15
 Sandboxed repo tests (macOS verified), repo allow-list, production config guard, encrypted file
 secret store, no in-memory credential storage in production, approval expiry, patch guardrails,
 recall off by default, UI restyled (sidebar, centred conversation, rounded composer; checked by hand at desktop and 375 px).
-Deliberately NOT done: PR/branch delivery, larger eval, scoped fingerprints, risk-tier typed
-confirmation, FR-named tests, real Vault/Docker/real-LLM runs, Linux bwrap verification.
+Later the same day: robust model-output parsing, typed confirmation for high-risk approvals, FR1-FR13
+named tests (tests/test_requirements.py), scoped GitHub fingerprint, 10-fault evaluation with a false-void
+metric, branch delivery (real git, hooks disabled), parallel stages with resource locks (engine, planner, API, CLI, UI).
+Still NOT done: opening a GitHub PR, real Vault/Docker/real-LLM/real-AWS runs, Linux bwrap verification,
+Playwright end-to-end, automatic workspace deletion, the long-term vision (docs/vision.md).
 
 ## Known issues / not verified
 - Not verified: real LLM path (no API key), fastembed model download, real Vault server, real AWS account, Docker Compose (no Docker daemon), Playwright end-to-end (not written).

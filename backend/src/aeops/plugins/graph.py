@@ -102,10 +102,8 @@ def build_plugin_graph(
             }
         )
         text = str(answer)
-        out: dict[str, Any] = upd(followup=text)
-        if detect_mode(text) == "fix":
-            out["mode"] = "fix"
-        return out
+        # mode is kept per plugin: parallel plugins must not write the same global key
+        return upd(followup=text, mode="fix" if detect_mode(text) == "fix" else "diagnose_only")
 
     def recheck(state: EngineState) -> dict[str, Any]:
         new_fp = adapter.fingerprint(ctx(state), dict(state))
@@ -343,14 +341,15 @@ def build_plugin_graph(
     def after_diagnose(s: EngineState) -> str:
         if pc(s)["diagnosis"]["healthy"]:
             return "end"
-        return "propose" if s.get("mode") == "fix" else "wait"
+        mode = pc(s).get("mode") or s.get("mode")
+        return "propose" if mode == "fix" else "wait"
 
     g.add_conditional_edges(
         "diagnose", after_diagnose, {"end": END, "propose": "propose", "wait": "wait_followup"}
     )
     g.add_conditional_edges(
         "wait_followup",
-        lambda s: "recheck" if s.get("mode") == "fix" else "end",
+        lambda s: "recheck" if pc(s).get("mode") == "fix" else "end",
         {"recheck": "recheck", "end": END},
     )
     g.add_conditional_edges(

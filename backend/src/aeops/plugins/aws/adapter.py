@@ -64,6 +64,12 @@ class AwsAdapter:
     def _t(state: dict[str, Any]) -> dict[str, Any]:
         return dict(state.get("target", {}))
 
+    def resources(self, target: dict[str, Any]) -> list[str]:
+        out = [f"ec2:{target['instance_id']}"] if target.get("instance_id") else []
+        if target.get("expected_ingress"):
+            out.append(f"sg:{target['expected_ingress']['group_id']}")
+        return out
+
     def _alarms(self, ctx: Any, t: dict[str, Any]) -> list[str]:
         cw = _client(ctx, t, "cloudwatch")
         resp = cw.describe_alarms(StateValue="ALARM")

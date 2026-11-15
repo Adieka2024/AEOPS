@@ -22,6 +22,10 @@ All routes under `/api`; JSON; JWT in `Authorization: Bearer`. WebSocket: `?toke
 approval_required, executed, verified, reverted, reply, error, closed.
 On reconnect the client calls GET /sessions/{id}, which includes any pending interrupt.
 
+`GET /sessions/{id}` returns `pending_interrupt` (the first) and `pending_interrupts` (all; parallel
+stages can have several, each with its `interrupt_id`). `POST .../decisions` accepts an optional
+`confirm` (last 6 characters of `action_id`), required to approve a `risk_level: high` action (422 otherwise).
+
 Additional event: `approval_void` `{action_id, reason}` where reason is `state_changed`,
 `proposal_modified` or `recheck_failed`: the approval was not honoured and nothing was changed.
 A new `approval_required` follows if the run re-diagnoses.

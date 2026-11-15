@@ -58,6 +58,9 @@ class GitHubAdapter:
     def _workspace(ctx: Any) -> Path:
         return ctx.artifact_dir() / "workspace"
 
+    def resources(self, target: dict[str, Any]) -> list[str]:
+        return [f"repo:{Path(target['repo']).resolve()}"] if target.get("repo") else []
+
     # -- adapter methods -------------------------------------------------------------
     def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
         if not state.get("target", {}).get("repo"):

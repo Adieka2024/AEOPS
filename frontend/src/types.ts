@@ -28,6 +28,7 @@ export interface SessionDetail {
   session: SessionSummary & { expires_at: string };
   actions: { action_id: string; plugin: string; description: string; status: string }[];
   pending_interrupt: (Omit<ApprovalPayload, "type"> & { type: string }) | FollowupPayload | null;
+  pending_interrupts?: (ApprovalPayload | FollowupPayload)[];
 }
 export interface PluginInfo {
   name: string;

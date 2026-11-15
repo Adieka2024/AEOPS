@@ -19,6 +19,10 @@ Design: docs/architecture.md. Research framing: docs/research.md. API: docs/api.
 - There is no automatic verify retry (it could lose the original state); failed verify -> revert gate.
 - Tests: `PYTEST_SANDBOX=auto` works on macOS; set it to `none` on Linux without bubblewrap.
 
+- Parallel stages: plugin subgraphs run through `core/engine.plugin_node`, which returns only the
+  plugin's own `plugin_context` entry and replies. Plugin code must never write global state keys.
+  Adapters may declare `resources(target)`; plugins that share a resource are never in one stage.
+
 ## Non-negotiable rules (each has a test; do not weaken the tests)
 1. Nothing executes or reverts without an approved record in `approvals`. No auto-approve,
    bypass flag or "trusted" mode in `src/aeops`. The only auto-approver is in `eval/` and

@@ -29,7 +29,8 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
     refresh();
   }, [threadId, refresh]);
 
-  const pending = detail?.pending_interrupt ?? null;
+  const pendingAll = detail?.pending_interrupts ?? (detail?.pending_interrupt ? [detail.pending_interrupt] : []);
+  const approvals = pendingAll.filter((i): i is ApprovalPayload => i.type === "approval_required");
   const status = detail?.session.status;
 
   const send = async (e: React.FormEvent) => {
@@ -72,7 +73,7 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
     }
   };
 
-  const waitingFollowup = pending?.type === "followup_required";
+  const waitingFollowup = pendingAll.some((i) => i.type === "followup_required");
   const canType = !threadId || waitingFollowup;
 
   return (
@@ -91,11 +92,11 @@ export function SessionPage({ threadId, onCreated }: { threadId: string | null; 
           </p>
         )}
         <MessageList userMessage={firstMessage?.id === threadId ? firstMessage.text : null} events={events} />
-        {pending?.type === "approval_required" && (
-          <div className="pinned">
-            <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d, c) => decide(pending as ApprovalPayload, d, c)} />
+        {approvals.map((card) => (
+          <div className="pinned" key={card.action_id + card.kind}>
+            <ApprovalCard payload={card} busy={busy} onDecide={(d, c) => decide(card, d, c)} />
           </div>
-        )}
+        ))}
         {error && <p role="alert" className="bad">{error}</p>}
       </div>
       <div className="composer-wrap">

@@ -69,6 +69,16 @@ def owned_session(st: AppState, thread_id: str, user: CurrentUser) -> Any:
     return row
 
 
+def pending_interrupts(st: AppState, thread_id: str) -> list[dict[str, Any]]:
+    """All pending interrupts (parallel stages can have several), each with its resume id."""
+    snap = st.graph.get_state({"configurable": {"thread_id": thread_id}})
+    return [
+        {**dict(itr.value), "interrupt_id": itr.id}
+        for task in snap.tasks
+        for itr in task.interrupts
+    ]
+
+
 def pending_interrupt(st: AppState, thread_id: str) -> dict[str, Any] | None:
     snap = st.graph.get_state({"configurable": {"thread_id": thread_id}})
     for task in snap.tasks:

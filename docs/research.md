@@ -99,6 +99,5 @@ sampled from real incident timelines; fingerprints are designed by the plugin au
 dependencies (a fingerprint that is too coarse voids too often, too fine misses changes).
 
 ## 7. Future work
-Parallel stages with resource locks (planned design: proposals declare resources; overlapping
-plugins are serialised), GitHub PR mode, real-model evaluation, a small usability study of approval
+GitHub PR opening, more plugins (see docs/vision.md), real-model evaluation, a small usability study of approval
 cards (approval fatigue), a hold-time experiment (how long approvals stay open in practice).

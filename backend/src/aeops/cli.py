@@ -41,17 +41,19 @@ def drive(
     cfg = {"configurable": {"thread_id": thread_id}}
     result = graph.invoke(first, cfg)
     while result.get("__interrupt__"):
-        p = result["__interrupt__"][0].value
-        if p["type"] == "followup_required":
-            say(p["question"])
-            resume: Any = ask("you> ")
-        else:
-            say(render_card(p))
-            ans = ask("Approve? [y/N] ").strip().lower()
-            resume = {
-                "decision": "approve" if ans in ("y", "yes") else "reject",
-                "decided_by": user_id,
-            }
+        resume: dict[str, Any] = {}
+        for itr in result["__interrupt__"]:
+            p = itr.value
+            if p["type"] == "followup_required":
+                say(f"[{p['plugin']}] {p['question']}")
+                resume[itr.id] = ask("you> ")
+            else:
+                say(render_card(p))
+                ans = ask("Approve? [y/N] ").strip().lower()
+                resume[itr.id] = {
+                    "decision": "approve" if ans in ("y", "yes") else "reject",
+                    "decided_by": user_id,
+                }
         result = graph.invoke(Command(resume=resume), cfg)
     for line in result.get("replies", []):
         say(line)

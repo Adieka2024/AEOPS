@@ -246,3 +246,28 @@ def test_high_risk_approval_needs_the_confirmation_code(make_api):
     assert post(None).status_code == 422 and post("nope").status_code == 422
     assert fake.executes == 0
     assert post(aid[-6:]).status_code == 202 and fake.executes == 1
+
+
+def test_two_parallel_approvals_are_listed_and_decided_by_action_id(make_api):
+    from aeops.plugins.registry import PluginRegistry
+    from tests.integration.test_parallel import Res
+
+    a, b = Res("alpha", "alpha", "a"), Res("beta", "beta", "b")
+    reg = PluginRegistry()
+    reg.register(a)
+    reg.register(b)
+    api = make_api(reg)
+    a.rt = b.rt = api.st.rt
+    h = api.login("alice", "pw")
+    tid = start(api, h, "alpha and beta are broken, fix both", {"parallel": True})
+    got = api.c.get(f"/api/sessions/{tid}", headers=h).json()
+    cards = {c["plugin"]: c for c in got["pending_interrupts"]}
+    assert set(cards) == {"alpha", "beta"} and got["session"]["status"] == "waiting_approval"
+    assert decide(api, h, tid, "unknown").status_code == 409
+    assert decide(api, h, tid, cards["beta"]["action_id"]).status_code == 202
+    assert (a.executes, b.executes) == (0, 1)
+    left = api.c.get(f"/api/sessions/{tid}", headers=h).json()
+    assert [c["plugin"] for c in left["pending_interrupts"]] == ["alpha"]
+    assert left["session"]["status"] == "waiting_approval"
+    assert decide(api, h, tid, cards["alpha"]["action_id"], "reject").status_code == 202
+    assert api.c.get(f"/api/sessions/{tid}", headers=h).json()["session"]["status"] == "done"

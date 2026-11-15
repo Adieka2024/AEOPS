@@ -80,6 +80,10 @@ class DatabaseAdapter:
     def __init__(self) -> None:
         self.manifest: Manifest = load_manifest(MANIFEST)
 
+    def resources(self, target: dict[str, Any]) -> list[str]:
+        m = re.search(r"(?i)\bfrom\s+([a-z_][a-z0-9_]*)", target.get("query") or "")
+        return [f"table:{m.group(1).lower()}"] if m else ["db"]
+
     def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
         with _connect(ctx) as conn:
             parts: dict[str, Any] = {"blockers": [b["pid"] for b in blockers(conn)]}

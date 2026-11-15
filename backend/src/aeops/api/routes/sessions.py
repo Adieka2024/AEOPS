@@ -15,6 +15,7 @@ from aeops.api.deps import (
     get_app_state,
     owned_session,
     pending_interrupt,
+    pending_interrupts,
 )
 from aeops.api.runner import Busy
 from aeops.api.schemas import DecisionIn, MessageIn, SessionIn
@@ -77,6 +78,7 @@ def get_session(thread_id: str, st: St, user: User) -> dict[str, Any]:
         },
         "actions": st.ledger.actions_for(thread_id),
         "pending_interrupt": None if row.status == "expired" else pending_interrupt(st, thread_id),
+        "pending_interrupts": [] if row.status == "expired" else pending_interrupts(st, thread_id),
     }
 
 
@@ -92,7 +94,13 @@ def post_message(
         st.runner.claim(thread_id)
     except Busy:
         raise HTTPException(409, "a run is already active") from None
-    bg.add_task(st.runner.run, thread_id, st.runner.resume_command(body.message))
+    followups = [
+        i["interrupt_id"]
+        for i in pending_interrupts(st, thread_id)
+        if i.get("type") == "followup_required"
+    ]
+    resume = {i: body.message for i in followups} if followups else body.message
+    bg.add_task(st.runner.run, thread_id, st.runner.resume_command(resume))
     return {"status": "running"}
 
 
@@ -107,15 +115,14 @@ def post_decision(
     except Busy:
         raise HTTPException(409, "a run is already active") from None
     try:
-        pending = pending_interrupt(st, thread_id)
-        if (
-            row.status != "waiting_approval"
-            or pending is None
-            or pending.get("type") != "approval_required"
-        ):
+        approvals = [
+            i for i in pending_interrupts(st, thread_id) if i.get("type") == "approval_required"
+        ]
+        if row.status != "waiting_approval" or not approvals:
             raise HTTPException(409, "no approval is pending")
-        if pending["action_id"] != body.action_id or pending["kind"] != body.kind:
-            raise HTTPException(409, "that approval is not the pending one")
+        pending = next((i for i in approvals if i["action_id"] == body.action_id), None)
+        if pending is None or pending["kind"] != body.kind:
+            raise HTTPException(409, "that approval is not pending")
         if st.ledger.decision(body.action_id, body.kind) is not None:
             raise HTTPException(409, "already decided")
         if (
@@ -130,6 +137,8 @@ def post_decision(
     bg.add_task(
         st.runner.run,
         thread_id,
-        st.runner.resume_command({"decision": body.decision, "decided_by": user.id}),
+        st.runner.resume_command(
+            {pending["interrupt_id"]: {"decision": body.decision, "decided_by": user.id}}
+        ),
     )
     return {"status": "running"}

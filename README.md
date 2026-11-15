@@ -70,6 +70,17 @@ bug. Set `LLM_PROVIDER=anthropic` (or `openai`) plus the key in `.env` to use a 
 
 Reproduce the evaluation: `make eval` (writes `eval/results/*.csv`).
 
+## Delivery and parallel stages
+
+- `target.deliver = "branch"` (GitHub): after approval the fix is also committed to a new branch
+  `aeops/<session>` in your repository (your checkout and working tree are untouched, repository git
+  hooks are never run). Reverting deletes the branch. Opening a pull request is not built; push
+  the branch and open it yourself.
+- `target.parallel = true`: when a problem needs several plugins, independent ones run at the same
+  time and each shows its own approval card; plugins that declare the same resource (a repo, an
+  instance, a table) are run one after another. Default is one plugin at a time.
+- High-risk actions (those that cannot be undone) need a typed confirmation code on the card.
+
 ## Configuration
 
 Copy `.env.example` to `.env`. Never commit `.env`. Important keys: `LLM_PROVIDER`,
@@ -129,8 +140,7 @@ docs/           architecture, api, database, plugins, research, evaluation
 Done and tested: engine, shared plugin workflow, approval gate, commit-time validation, three
 plugins, SQLite persistence + audit, REST + WebSocket API, React UI, secret providers, knowledge
 recall, CLI, evaluation harness.
-Not done or not verified: see `PROGRESS.md` ("Known issues"). Highlights: parallel plugin stages
-and GitHub PR mode are future work; Vault is only tested against a fake client; the real-LLM path
+Not done or not verified: see `PROGRESS.md` ("Known issues"). Highlights: opening a GitHub PR and the long-term vision in docs/vision.md are future work; Vault is only tested against a fake client; the real-LLM path
 and fastembed embeddings are untested here (no key / model download); no Playwright end-to-end test
 (the UI flow was verified by hand in a browser at 375 px and 1280 px).
 

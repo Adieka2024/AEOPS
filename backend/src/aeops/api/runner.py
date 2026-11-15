@@ -47,11 +47,12 @@ class Runner:
             if usage.get("input", 0) + usage.get("output", 0) > 0:
                 self.rt.audit.append(thread_id, "token_usage", usage)
             if result.get("__interrupt__"):
-                p = result["__interrupt__"][0].value
-                ev.emit(thread_id, p["type"], {k: v for k, v in p.items() if k != "type"})
-                status = (
-                    "waiting_followup" if p["type"] == "followup_required" else "waiting_approval"
-                )
+                kinds = []
+                for itr in result["__interrupt__"]:
+                    p = itr.value
+                    ev.emit(thread_id, p["type"], {k: v for k, v in p.items() if k != "type"})
+                    kinds.append(p["type"])
+                status = "waiting_approval" if "approval_required" in kinds else "waiting_followup"
                 self.sessions.set_status(thread_id, status, mode)
             else:
                 for text in result.get("replies", []):
