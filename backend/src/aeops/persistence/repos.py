@@ -181,9 +181,12 @@ def sync_plugins(sf: sessionmaker[Session], registry: PluginRegistry) -> None:
                     m.required_credentials,
                     m.permissions_requested,
                 )
-            registry.set_granted(
-                name, set(row.granted_permissions or []) if row.permissions_reviewed else set()
-            )
+            requested = set(m.permissions_requested)
+            granted = set(row.granted_permissions or [])
+            if granted - requested:  # names from an older manifest vocabulary (pre-lifecycle rows)
+                granted = (granted & requested) or (requested if row.enabled else set())
+                row.granted_permissions = sorted(granted)
+            registry.set_granted(name, granted if row.permissions_reviewed else set())
             (registry.enable if row.enabled else registry.disable)(name)
 
 

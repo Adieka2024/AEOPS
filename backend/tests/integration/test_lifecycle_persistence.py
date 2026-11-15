@@ -85,3 +85,45 @@ def test_sync_seeds_untrusted_plugins_as_available_and_db_state_wins_on_restart(
     reg2 = fresh()  # "restart": the code registers a as disabled again, the DB says active
     sync_plugins(sf, reg2)
     assert reg2.is_enabled("a") and reg2.granted("a") == {"read:x"}
+
+
+def test_rows_from_the_old_permission_vocabulary_keep_an_active_plugin_working(tmp_path):
+    from aeops.persistence.db import migrate
+    from aeops.persistence.models import PluginRow
+
+    url = f"sqlite:///{tmp_path / 'o.db'}"
+    migrate(url)
+    sf = make_session_factory(make_engine(url))
+    with sf.begin() as s:  # what the migration leaves behind for a plugin that was enabled before
+        s.add(
+            PluginRow(
+                name="fake",
+                keywords=[],
+                required_credentials=[],
+                permissions=["repo:read"],
+                enabled=True,
+                version="0.1",
+                installed=True,
+                permissions_reviewed=True,
+                granted_permissions=["repo:read"],
+            )
+        )
+        s.add(
+            PluginRow(
+                name="off",
+                keywords=[],
+                required_credentials=[],
+                permissions=["old:x"],
+                enabled=False,
+                version="0.1",
+                installed=True,
+                permissions_reviewed=True,
+                granted_permissions=["old:x"],
+            )
+        )
+    reg = PluginRegistry()
+    reg.register(FakePlugin(perms=["read:x", "write:y"]), enabled=False)
+    reg.register(FakePlugin(name="off", keywords=["o"], perms=["read:z"]), enabled=False)
+    sync_plugins(sf, reg)
+    assert reg.is_enabled("fake") and reg.granted("fake") == {"read:x", "write:y"}
+    assert not reg.is_enabled("off") and reg.granted("off") == set()  # inactive: nothing granted
