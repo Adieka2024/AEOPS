@@ -5,5 +5,6 @@ adapter: aeops.plugins.github.adapter:GitHubAdapter
 keywords: [bug, code, repo, repository, pytest, test, tests, failing, traceback, exception, git, commit, function, script]
 exclude_keywords: [github actions, workflow, workflows, pipeline, ci, ci/cd, actions run, build failed]
 required_credentials: []
-permissions_requested: [read:repo, write:workspace, write:branch]
+optional_credentials: [GITHUB_TOKEN]
+permissions_requested: [read:repo, write:workspace, write:branch, write:pr]
 default_order: 1

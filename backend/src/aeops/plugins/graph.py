@@ -296,11 +296,22 @@ def build_plugin_graph(
         rt.events.emit(
             state["thread_id"],
             "executed",
-            {"action_id": p["action_id"], "ok": res.ok, "output_ref": res.output_ref},
+            {
+                "action_id": p["action_id"],
+                "ok": res.ok,
+                "output_ref": res.output_ref,
+                "detail": res.detail[:300],
+            },
         )
         return {
             **upd(exec_ok=res.ok, void=False),
-            "replies": reply("executed" if res.ok else f"execution failed: {res.detail}"),
+            "replies": reply(
+                f"executed: {res.detail}"
+                if res.ok and res.detail
+                else "executed"
+                if res.ok
+                else f"execution failed: {res.detail}"
+            ),
         }
 
     def verify(state: EngineState) -> dict[str, Any]:

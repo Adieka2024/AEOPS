@@ -10,7 +10,6 @@ where the failure comes from and the checks that make "fixed" mean something.
 from __future__ import annotations
 
 import hashlib
-import os
 from pathlib import Path
 from typing import Any
 
@@ -37,9 +36,7 @@ class CiAdapter(GitHubAdapter):
         http_factory: Any = None,
         api_url: str | None = None,
     ) -> None:
-        super().__init__(scope, MANIFEST, workspace="workspace-ci")
-        self._http_factory = http_factory
-        self._api_url = api_url or os.environ.get("GITHUB_API_URL", "https://api.github.com")
+        super().__init__(scope, MANIFEST, "workspace-ci", http_factory, api_url)
 
     # -- where the log comes from --------------------------------------------------------------
     def _client(self, ctx: Any) -> ActionsClient:

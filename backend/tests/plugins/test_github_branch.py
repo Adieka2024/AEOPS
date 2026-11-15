@@ -87,7 +87,7 @@ def test_failed_verify_then_approved_revert_deletes_the_branch(env, monkeypatch)
 
 def test_non_git_repo_or_unknown_mode_is_refused(env, tmp_path):
     repo, _, graph, cfg, start = env
-    r = start(deliver="pr")
+    r = start(deliver="ftp")
     assert "__interrupt__" not in r and any("unknown deliver mode" in x for x in r["replies"])
     plain = tmp_path / "plain"
     shutil.copytree(DEMO, plain, ignore=shutil.ignore_patterns("__pycache__"))

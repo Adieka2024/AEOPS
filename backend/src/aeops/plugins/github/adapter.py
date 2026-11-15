@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
-from aeops.errors import ProposalRefused
+from aeops.errors import MissingCredential, ProposalRefused
 from aeops.plugins.base import (
     Diagnosis,
     ExecResult,
@@ -20,6 +21,7 @@ from aeops.plugins.base import (
 )
 from aeops.plugins.github import depmap, prompts, tools
 from aeops.plugins.github.guardrails import check_patch
+from aeops.plugins.github.rest import GitHubApi, RestError, split_repo
 from aeops.plugins.registry import load_manifest
 
 MANIFEST = Path(__file__).parent / "manifest.yaml"
@@ -57,6 +59,8 @@ class GitHubAdapter:
         scope: str = "scoped",
         manifest_path: Path = MANIFEST,
         workspace: str = "workspace",
+        http_factory: Any = None,
+        api_url: str | None = None,
     ) -> None:
         """scope: "scoped" (tests + what they import) or "repo" (every .py file; coarser).
 
@@ -67,11 +71,16 @@ class GitHubAdapter:
         self.name = self.manifest.name
         self.scope = scope
         self._ws_name = workspace
+        self._http_factory = http_factory
+        self._api_url = api_url or os.environ.get("GITHUB_API_URL", "https://api.github.com")
 
     # -- helpers ---------------------------------------------------------------------
     @staticmethod
     def _repo(state: dict[str, Any]) -> Path:
         return Path(state["target"]["repo"]).resolve()
+
+    def _api(self, ctx: Any) -> GitHubApi:
+        return GitHubApi(ctx.secret("GITHUB_TOKEN"), self._api_url, self._http_factory)
 
     def _workspace(self, ctx: Any) -> Path:
         return ctx.artifact_dir() / self._ws_name
@@ -224,26 +233,122 @@ class GitHubAdapter:
             branch = f"aeops/{ctx.thread_id[:8]}"
             if tools.branch_exists(repo, branch):
                 raise ProposalRefused(f"branch {branch} already exists")
-        elif deliver:
+        pr: dict[str, Any] | None = None
+        if deliver == "pr":
+            pr = self._plan_pr(ctx)
+        elif deliver and deliver != "branch":
             raise ProposalRefused(f"unknown deliver mode {deliver!r}")
         where = f" and commit it to new branch {branch} in your repository" if branch else ""
+        if pr:
+            where = (
+                f" and open a DRAFT pull request on {pr['repo']} (base {pr['base']}) "
+                f"from new branch {pr['branch']}"
+            )
         return Proposal(
             description=f"Patch {target}{where}: {reply.get('explanation', 'fix failing tests')}",
             diff_or_command=diff,
             reason=str(reply.get("explanation", "")),
-            risk_level="low",
-            resources=[f"repo:{target}"],
-            revert_action={"file": target, "original_content": original, "branch": branch},
+            risk_level="medium" if pr else "low",  # publishing to a remote is a bigger step
+            resources=[f"repo:{target}"] + ([f"pr:{pr['repo']}@{pr['base']}"] if pr else []),
+            revert_action={
+                "file": target,
+                "original_content": original,
+                "branch": branch,
+                "pr": {"repo": pr["repo"], "branch": pr["branch"]} if pr else None,
+            },
             revertible=True,
-            permissions=["write:workspace"] + (["write:branch"] if branch else []),
-            payload={"file": target, "content": new, "branch": branch},
+            permissions=["write:workspace"]
+            + (["write:branch"] if branch else [])
+            + (["write:pr"] if pr else []),
+            payload={"file": target, "content": new, "branch": branch, "pr": pr},
         )
+
+    def _plan_pr(self, ctx: Any) -> dict[str, Any]:
+        """Checks done while proposing (read-only API calls): nothing is published here."""
+        t = ctx.target
+        try:
+            owner, name = split_repo(str(t.get("pr_repo", "")))
+        except RestError:
+            raise ProposalRefused("deliver=pr needs target.pr_repo as 'owner/repo'") from None
+        repo = Path(t["repo"]).resolve()
+        if not tools.is_git_repo(repo):
+            raise ProposalRefused("deliver=pr needs a git repository with at least one commit")
+        try:
+            api = self._api(ctx)
+        except MissingCredential:
+            raise ProposalRefused(
+                "add credential GITHUB_TOKEN for this plugin to open pull requests"
+            ) from None
+        head = tools._git(repo, "rev-parse", "HEAD").strip()
+        try:
+            if not api.commit_exists(owner, name, head):
+                raise ProposalRefused(
+                    f"the remote {owner}/{name} does not have your local HEAD "
+                    f"{head[:8]}: push it first"
+                )
+            base = str(t.get("pr_base") or api.default_branch(owner, name))
+            branch = f"aeops/{ctx.thread_id[:8]}"
+            if api.branch_sha(owner, name, branch) is not None:
+                raise ProposalRefused(f"branch {branch} already exists on {owner}/{name}")
+        except RestError as exc:
+            raise ProposalRefused(str(exc)) from exc
+        return {"repo": f"{owner}/{name}", "base": base, "branch": branch, "head_sha": head}
+
+    def _publish(self, ctx: Any, proposal: Proposal) -> str:
+        pr = proposal.payload["pr"]
+        owner, name = split_repo(pr["repo"])
+        repo = Path(ctx.target["repo"]).resolve()
+        if tools._git(repo, "rev-parse", "HEAD").strip() != pr["head_sha"]:
+            raise RestError("local HEAD changed since the proposal; nothing was published")
+        api = self._api(ctx)
+        api.create_branch(owner, name, pr["branch"], pr["head_sha"])
+        try:
+            return self._finish_pr(api, owner, name, proposal, pr)
+        except RestError:
+            api.delete_branch(owner, name, pr["branch"])  # undo our own half-finished publish
+            raise
+
+    def _finish_pr(
+        self, api: GitHubApi, owner: str, name: str, proposal: Proposal, pr: dict[str, Any]
+    ) -> str:
+        file_sha = api.file_sha(owner, name, proposal.payload["file"], pr["branch"])
+        api.put_file(
+            owner,
+            name,
+            proposal.payload["file"],
+            proposal.payload["content"],
+            f"fix: {proposal.description[:60]}\n\nProposed by AEOps; approved by a human.",
+            pr["branch"],
+            file_sha,
+        )
+        made = api.create_pr(
+            owner,
+            name,
+            f"fix: {proposal.description[:80]}",
+            pr["branch"],
+            pr["base"],
+            f"{proposal.reason}\n\nOpened as a DRAFT by AEOps after a human approved this exact "
+            "change. The tests passed on a copy of the repository before publishing. "
+            "Review before merging.",
+        )
+        return f"opened draft PR #{made['number']}: {made['html_url']}"
 
     def execute(self, ctx: Any, proposal: Proposal) -> ExecResult:
         ctx.require_approval("execute")
         ws = self._workspace(ctx)
         (ws / proposal.payload["file"]).write_text(proposal.payload["content"])
         patch = ctx.write_artifact("fix.patch", proposal.diff_or_command)
+        if proposal.payload.get("pr"):
+            code, _ = tools.run_pytest(ws)  # validate BEFORE anything is published
+            if code != 0:
+                return ExecResult(
+                    ok=False, detail="tests still fail with the patch; nothing was published"
+                )
+            try:
+                detail = self._publish(ctx, proposal)
+            except RestError as exc:
+                return ExecResult(ok=False, detail=str(exc))
+            return ExecResult(ok=True, detail=detail, output_ref=patch)
         branch = proposal.payload.get("branch")
         if branch:
             tools.commit_to_new_branch(
@@ -269,4 +374,16 @@ class GitHubAdapter:
         (self._workspace(ctx) / ra["file"]).write_text(ra["original_content"])
         if ra.get("branch"):
             tools.delete_branch(Path(ctx.target["repo"]).resolve(), ra["branch"])
+        if ra.get("pr"):
+            owner, name = split_repo(ra["pr"]["repo"])
+            api = self._api(ctx)
+            found = api.find_pr(owner, name, ra["pr"]["branch"])
+            if found is not None:
+                if api.get_pr(owner, name, int(found["number"]))["merged"]:
+                    return ExecResult(
+                        ok=False,
+                        detail="already merged: revert it with a new pull request",
+                    )
+                api.close_pr(owner, name, int(found["number"]))
+                api.delete_branch(owner, name, ra["pr"]["branch"])  # only what we published
         return ExecResult(ok=True, detail=f"restored {ra['file']}")
