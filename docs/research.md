@@ -11,8 +11,10 @@ systems. Two gaps remain in the designs we reviewed:
    repo moves on). Executing the T1 proposal at T2 is a time-of-check/time-of-use (TOCTOU) error.
    Most agent guardrail descriptions validate before the approval card is shown and do not
    re-validate at execution.
-2. **Undo as an afterthought.** Rollback is usually described as a monitoring trigger after the
-   fact. Whether a safe undo *exists* is rarely shown to the approver beforehand.
+2. **Undo visibility.** Undo operators exist in the literature (STRATUS, NeurIPS 2025, has a
+   transactional no-regression property with an undo agent), but we found no system that shows the
+   approver, before they decide, whether a safe undo exists and requires a separate approval to run it.
+   Treat this gap as "not found in our quick search", not as proven.
 
 ## 2. Idea and contribution
 AEOps treats an approval as a narrow capability: *this exact proposal against this exact observed

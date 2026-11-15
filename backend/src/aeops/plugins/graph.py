@@ -79,7 +79,14 @@ def build_plugin_graph(
     def diagnose(state: EngineState) -> dict[str, Any]:
         c = ctx(state)
         diag = adapter.diagnose(c, dict(state))
-        fp = adapter.fingerprint(c, dict(state))
+        with_diag = {
+            **state,
+            "plugin_context": {
+                **state.get("plugin_context", {}),
+                name: {**pc(state), "diagnosis": diag.model_dump()},
+            },
+        }
+        fp = adapter.fingerprint(c, dict(with_diag))
         rt.audit.append(state["thread_id"], "diagnosis", {"plugin": name, "healthy": diag.healthy})
         rt.events.emit(
             state["thread_id"],
@@ -186,7 +193,7 @@ def build_plugin_graph(
             "risk_level": prop["risk_level"],
             "revertible": prop["revertible"],
             "resources": prop["resources"],
-            "expires_at": p.get("expires_at"),
+            "expires_at": p.get("expires_at") if kind == "execute" else None,
         }
 
     def approval_gate(state: EngineState) -> dict[str, Any]:

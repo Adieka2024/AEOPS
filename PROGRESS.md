@@ -42,6 +42,11 @@ Still NOT done: opening a GitHub PR, real Vault/Docker/real-LLM/real-AWS runs, L
 Playwright end-to-end, automatic workspace deletion, the long-term vision (docs/vision.md).
 
 ## Known issues / not verified
+- Session `mode` is derived from per-plugin follow-ups; the global `mode` key is no longer written by plugins.
+- Git operations for `deliver=branch` honour the repository's `.git/config` (hooks, fsmonitor and attributes are disabled, but custom filters are not): only use it on repositories you trust.
+- Deciding a second parallel card while the first decision's run is still active returns 409; retry after the first run settles.
+- Three local commits lack the Co-Authored-By trailer (history not rewritten).
+- Scoped GitHub fingerprints resolve dotted, relative and src/-layout imports and always include the target file; dynamic imports (importlib, plugins loaded by name) are not followed.
 - Not verified: real LLM path (no API key), fastembed model download, real Vault server, real AWS account, Docker Compose (no Docker daemon), Playwright end-to-end (not written).
 - Fault coverage in eval is small (4 faults) and model-free; see docs/evaluation.md limits.
 - GitHub plugin copies and runs pytest on a user-supplied path: only expose the API to trusted users, or add an allow-list of repo roots.

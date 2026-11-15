@@ -42,7 +42,9 @@ class Runner:
         try:
             self.sessions.set_status(thread_id, "running")
             result = self.graph.invoke(payload, cfg)
-            mode = result.get("mode")
+            pcx = result.get("plugin_context", {})
+            fixed = any(v.get("mode") == "fix" for v in pcx.values())
+            mode = "fix" if fixed else result.get("mode")
             usage = getattr(self.rt.llm, "token_usage", lambda: {})()
             if usage.get("input", 0) + usage.get("output", 0) > 0:
                 self.rt.audit.append(thread_id, "token_usage", usage)

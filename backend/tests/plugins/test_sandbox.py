@@ -57,3 +57,34 @@ def test_fails_closed_when_no_sandbox_exists(monkeypatch, tmp_path):
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(SandboxUnavailable):
         wrap_command(["echo"], tmp_path)
+
+
+def test_hostile_tests_cannot_read_the_apps_own_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTEST_SANDBOX", "sandbox-exec")
+    app = tmp_path / "app"
+    (app / "data").mkdir(parents=True)
+    (app / ".env").write_text("JWT_SECRET=app-secret-canary")
+    (app / "data" / "secrets.enc").write_text("encrypted-canary")
+    ws = app / "artifacts" / "t1" / "workspace"
+    other = app / "artifacts" / "t0" / "workspace"
+    ws.mkdir(parents=True)
+    other.mkdir(parents=True)
+    (other / "private.py").write_text("OTHER_SESSION_CANARY = 1")
+    (ws / "test_peek.py").write_text(
+        f"""
+def test_peek():
+    seen = []
+    paths = ({str(app / ".env")!r}, {str(app / "data" / "secrets.enc")!r},
+             {str(other / "private.py")!r})
+    for p in paths:
+        try:
+            open(p).read(); seen.append(p)
+        except Exception:
+            pass
+    print("SEEN:", seen)
+    assert False
+"""
+    )
+    monkeypatch.chdir(app)
+    code, tail = tools.run_pytest(ws)
+    assert "SEEN: []" in tail, tail

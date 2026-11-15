@@ -243,3 +243,57 @@ def test_scoped_fingerprint_ignores_unrelated_files_but_not_imported_ones(tmp_pa
     assert tools.fingerprint_repo(repo) != tools.fingerprint_repo(DEMO)  # the coarse one changes
     (repo / "stats.py").write_text((repo / "stats.py").read_text() + "\n# edit\n")
     assert tools.fingerprint_scoped(repo) != base  # imported by test_stats.py
+
+
+def _package_repo(tmp_path):
+    repo = tmp_path / "pkgrepo"
+    (repo / "src" / "pkg").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    (repo / "src" / "pkg" / "__init__.py").write_text("")
+    shutil.copy(DEMO / "stats.py", repo / "src" / "pkg" / "stats.py")
+    (repo / "tests" / "test_stats.py").write_text(
+        "import sys, os\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))\n"
+        "from pkg.stats import average\n\n\n"
+        "def test_average():\n    assert average([2, 4, 6]) == 4\n"
+    )
+    return repo
+
+
+def test_fingerprint_covers_package_and_src_layout_targets(tmp_path):
+    repo = _package_repo(tmp_path)
+    base = tools.fingerprint_scoped(repo)
+    target = repo / "src" / "pkg" / "stats.py"
+    target.write_text(target.read_text() + "\n# colleague edit\n")
+    assert tools.fingerprint_scoped(repo) != base  # dotted import `pkg.stats` under src/ is covered
+
+
+def test_edit_to_the_target_after_the_card_voids_the_approval_in_a_package_repo(tmp_path):
+    repo = _package_repo(tmp_path)
+    rt = Runtime(
+        registry=build_registry({"github"}),
+        artifacts_dir=tmp_path / "art",
+        llm=LLMClient(),
+        audit=InMemoryAudit(),
+        events=ListSink(),
+    )
+    graph = build_engine(rt, InMemorySaver())
+    cfg = {"configurable": {"thread_id": "p"}}
+    r = graph.invoke(
+        {
+            "thread_id": "p",
+            "user_id": 1,
+            "user_input": "fix the bug in my code",
+            "target": {"repo": str(repo)},
+            "plugin_context": {},
+            "replies": [],
+        },
+        cfg,
+    )
+    assert "stats.py" in r["__interrupt__"][0].value["description"]
+    target = repo / "src" / "pkg" / "stats.py"
+    target.write_text(target.read_text() + "\n# colleague edit after the card was shown\n")
+    r = graph.invoke(Command(resume=YES), cfg)
+    assert "approval_void" in rt.audit.events()
+    ws = tmp_path / "art" / "p" / "workspace" / "src" / "pkg" / "stats.py"
+    assert "/ (len(items) + 1)" in ws.read_text()  # the stale approval changed nothing
+    assert r["__interrupt__"][0].value["type"] == "approval_required"  # a fresh card follows

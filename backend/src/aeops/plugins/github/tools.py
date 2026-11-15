@@ -120,27 +120,64 @@ def fingerprint_repo(repo: Path) -> str:
     return h.hexdigest()[:16]
 
 
-def fingerprint_scoped(repo: Path) -> str:
-    """Hash only what a test run depends on: test files, conftest and the local modules they import.
+def _import_paths(repo: Path, rel: str, files: list[str]) -> set[str]:
+    """Repo files a module imports: dotted, relative, package and src/ layouts (suffix match)."""
+    try:
+        tree = ast.parse((repo / rel).read_text())
+    except (SyntaxError, OSError):
+        return set()
+    dotted: set[tuple[str, ...]] = set()
+    base = Path(rel).parent.parts
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            dotted.update(tuple(a.name.split(".")) for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                root = base[: max(len(base) - (node.level - 1), 0)]
+                mod = tuple(node.module.split(".")) if node.module else ()
+                prefix: tuple[str, ...] = tuple(root) + mod
+                anchored = True
+            else:
+                prefix = tuple((node.module or "").split(".")) if node.module else ()
+                anchored = False
+            for alias in node.names:  # `from pkg import stats` may import the submodule
+                dotted.add(prefix + (alias.name,))
+            dotted.add(prefix)
+            if anchored:
+                dotted = {d for d in dotted if d}
+    found: set[str] = set()
+    for parts in dotted:
+        if not parts:
+            continue
+        tail = "/".join(parts)
+        for f in files:
+            stem = f[:-3] if f.endswith(".py") else f
+            if stem == tail or stem.endswith("/" + tail) or stem in (tail + "/__init__",):
+                found.add(f)
+            elif stem.endswith("/" + tail + "/__init__"):
+                found.add(f)
+    return found
 
-    An unrelated file edited elsewhere in the repo does not change this fingerprint, so it does
-    not cause a false void. Falls back to the whole repo when no tests are found.
+
+def fingerprint_scoped(repo: Path, extra: list[str] | None = None) -> str:
+    """Hash what a test run depends on plus every file a proposal may overwrite.
+
+    Covers test files, conftest, the local modules they import (dotted, relative, package and src
+    layouts, transitively) and ``extra`` (the target file). An unrelated file edited elsewhere does
+    not change it, so it causes no false void. Falls back to the whole repo when no tests exist.
     """
     files = _py_files(repo)
     seeds = [f for f in files if Path(f).name == "conftest.py" or is_helper(f)]
     if not seeds:
         return fingerprint_repo(repo)
     included: set[str] = set()
-    stack = list(seeds)
+    stack = list(seeds) + [e for e in (extra or []) if e in files]
     while stack:
         f = stack.pop()
         if f in included:
             continue
         included.add(f)
-        for mod in _imported_modules(repo / f):
-            for cand in (f"{mod}.py", f"{mod}/__init__.py"):
-                if cand in files and cand not in included:
-                    stack.append(cand)
+        stack.extend(p for p in _import_paths(repo, f, files) if p not in included)
     h = hashlib.sha256()
     for rel in sorted(included):
         h.update(rel.encode())

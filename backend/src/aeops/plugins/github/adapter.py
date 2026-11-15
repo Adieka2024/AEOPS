@@ -68,7 +68,9 @@ class GitHubAdapter:
         repo = self._repo(state)
         if self.scope == "repo":
             return tools.fingerprint_repo(repo)
-        return tools.fingerprint_scoped(repo)
+        gh = state.get("plugin_context", {}).get("github", {})
+        target = (gh.get("diagnosis") or {}).get("data", {}).get("target_file")
+        return tools.fingerprint_scoped(repo, [target] if target else None)
 
     def diagnose(self, ctx: Any, state: dict[str, Any]) -> Diagnosis:
         if not state.get("target", {}).get("repo"):

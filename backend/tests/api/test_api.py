@@ -271,3 +271,14 @@ def test_two_parallel_approvals_are_listed_and_decided_by_action_id(make_api):
     assert left["session"]["status"] == "waiting_approval"
     assert decide(api, h, tid, cards["alpha"]["action_id"], "reject").status_code == 202
     assert api.c.get(f"/api/sessions/{tid}", headers=h).json()["session"]["status"] == "done"
+
+
+def test_session_mode_becomes_fix_after_the_follow_up(fake_api):
+    alice = fake_api.login("alice", "pw")
+    tid = start(fake_api, alice)  # diagnose only
+    assert (
+        fake_api.c.get(f"/api/sessions/{tid}", headers=alice).json()["session"]["mode"]
+        == "diagnose_only"
+    )
+    fake_api.c.post(f"/api/sessions/{tid}/messages", json={"message": "fix it"}, headers=alice)
+    assert fake_api.c.get(f"/api/sessions/{tid}", headers=alice).json()["session"]["mode"] == "fix"

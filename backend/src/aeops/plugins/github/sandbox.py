@@ -39,6 +39,8 @@ def _sbpl(workspace: Path) -> str:
     home = Path.home()
     tmp = os.path.realpath(tempfile.gettempdir())
     ws = os.path.realpath(workspace)
+    app = Path.cwd()
+    art = os.path.realpath(Path(workspace).parent.parent)  # other sessions' workspaces
     denied = " ".join(
         f'(subpath "{home / d}")' for d in (".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker")
     )
@@ -46,6 +48,8 @@ def _sbpl(workspace: Path) -> str:
 (allow default)
 (deny network*)
 (deny file-read* {denied})
+(deny file-read-data (literal "{app / ".env"}") (subpath "{app / "data"}") (subpath "{art}"))
+(allow file-read-data (subpath "{ws}"))
 (deny file-write*)
 (allow file-write* (subpath "{ws}") (subpath "{tmp}") (literal "/dev/null")
   (literal "/dev/dtracehelper"))
