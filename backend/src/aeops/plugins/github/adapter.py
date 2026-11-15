@@ -1,0 +1,125 @@
+"""GitHub plugin adapter: diagnose with pytest, patch a file, verify with pytest, revert."""
+
+from __future__ import annotations
+
+import difflib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from aeops.plugins.base import Diagnosis, ExecResult, Manifest, Proposal, VerifyResult
+from aeops.plugins.github import prompts, tools
+from aeops.plugins.registry import load_manifest
+
+MANIFEST = Path(__file__).parent / "manifest.yaml"
+
+
+def _parse_json(text: str) -> dict[str, Any] | None:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) and {"file", "content"} <= data.keys() else None
+
+
+class GitHubAdapter:
+    def __init__(self) -> None:
+        self.manifest: Manifest = load_manifest(MANIFEST)
+
+    # -- helpers ---------------------------------------------------------------------
+    @staticmethod
+    def _repo(state: dict[str, Any]) -> Path:
+        return Path(state["target"]["repo"]).resolve()
+
+    @staticmethod
+    def _workspace(ctx: Any) -> Path:
+        return ctx.artifact_dir() / "workspace"
+
+    # -- adapter methods -------------------------------------------------------------
+    def fingerprint(self, ctx: Any, state: dict[str, Any]) -> str:
+        return tools.fingerprint_repo(self._repo(state))
+
+    def diagnose(self, ctx: Any, state: dict[str, Any]) -> Diagnosis:
+        repo = self._repo(state)
+        ws = tools.make_workspace(repo, self._workspace(ctx))
+        full = ctx.artifact_dir() / "pytest_output.txt"
+        code, tail = tools.run_pytest(ws, save_to=full)
+        if code == 0:
+            return Diagnosis(
+                plugin="github",
+                summary="All tests pass; nothing to fix.",
+                healthy=True,
+                evidence_ref=str(full),
+            )
+        target = tools.choose_target_file(ws, tail)
+        return Diagnosis(
+            plugin="github",
+            summary=f"Tests are failing (pytest exit {code}). Likely culprit: {target}.",
+            healthy=False,
+            evidence_ref=str(full),
+            data={"exit_code": code, "log_tail": tail, "target_file": target},
+        )
+
+    def propose(self, ctx: Any, diagnosis: Diagnosis) -> Proposal | None:
+        target = diagnosis.data.get("target_file")
+        if not target:
+            return None
+        ws = self._workspace(ctx)
+        original = (ws / target).read_text()
+        chat = ctx.llm.large()
+        reply = _parse_json(
+            chat.complete(prompts.build(diagnosis.data["log_tail"], target, original))
+        )
+        if reply is None:  # retry once with a stricter prompt
+            reply = _parse_json(
+                chat.complete(
+                    prompts.build(diagnosis.data["log_tail"], target, original, strict=True)
+                )
+            )
+        if reply is None:
+            raise ValueError("model did not return valid JSON")
+        if reply["file"] != target:
+            raise ValueError("model changed a different file than requested")
+        new = str(reply["content"])
+        if new.strip() == original.strip():
+            return None
+        diff = "".join(
+            difflib.unified_diff(
+                original.splitlines(True), new.splitlines(True), f"a/{target}", f"b/{target}"
+            )
+        )
+        return Proposal(
+            description=f"Patch {target}: {reply.get('explanation', 'fix failing tests')}",
+            diff_or_command=diff,
+            reason=str(reply.get("explanation", "")),
+            risk_level="low",
+            resources=[f"repo:{target}"],
+            revert_action={"file": target, "original_content": original},
+            revertible=True,
+            payload={"file": target, "content": new},
+        )
+
+    def execute(self, ctx: Any, proposal: Proposal) -> ExecResult:
+        ctx.require_approval("execute")
+        ws = self._workspace(ctx)
+        (ws / proposal.payload["file"]).write_text(proposal.payload["content"])
+        patch = ctx.write_artifact("fix.patch", proposal.diff_or_command)
+        return ExecResult(
+            ok=True, detail=f"patched {proposal.payload['file']} in workspace", output_ref=patch
+        )
+
+    def verify(self, ctx: Any, proposal: Proposal) -> VerifyResult:
+        code, tail = tools.run_pytest(
+            self._workspace(ctx), save_to=ctx.artifact_dir() / "verify.txt"
+        )
+        return VerifyResult(passed=code == 0, detail=tail[-300:] if code else "all tests pass")
+
+    def revert(self, ctx: Any, proposal: Proposal) -> ExecResult:
+        ctx.require_approval("revert")
+        ra = proposal.revert_action or {}
+        (self._workspace(ctx) / ra["file"]).write_text(ra["original_content"])
+        return ExecResult(ok=True, detail=f"restored {ra['file']}")

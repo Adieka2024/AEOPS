@@ -24,6 +24,8 @@ dependencies = [
 ]
 [project.optional-dependencies]
 embeddings = ["fastembed>=0.3"]
+anthropic = ["langchain-anthropic"]
+openai = ["langchain-openai"]
 [project.scripts]
 aeops = "aeops.cli:main"
 [dependency-groups]
@@ -35,6 +37,7 @@ build-backend = "hatchling.build"
 packages = ["src/aeops"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["fixtures", ".venv"]
 pythonpath = ["src"]
 markers = ["live: needs real services (skipped by default)", "postgres: needs a reachable PostgreSQL"]
 addopts = "-m 'not live and not postgres' -q"
