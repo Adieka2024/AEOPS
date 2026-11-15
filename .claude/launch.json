@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "api", "runtimeExecutable": "bash", "runtimeArgs": ["-c", "cd /Users/adityaekande/Desktop/AEOPS/backend && ADMIN_PASSWORD=demo-admin-pw JWT_SECRET=dev-secret-dev-secret-dev-secret-32 exec uv run uvicorn aeops.api.main:create_app --factory --port 8011"], "port": 8011, "autoPort": false},
+    {"name": "web", "runtimeExecutable": "bash", "runtimeArgs": ["-c", "cd /Users/adityaekande/Desktop/AEOPS/frontend && API_TARGET=http://localhost:8011 exec npm run dev"], "port": 5173}
+  ]
+}

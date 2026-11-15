@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api/client";
+import { useSessionEvents } from "../api/ws";
+import { ApprovalCard } from "../components/ApprovalCard";
+import { MessageList } from "../components/MessageList";
+import type { ApprovalPayload, SessionDetail } from "../types";
+
+export function SessionPage({ threadId, onCreated }: { threadId: string | null; onCreated: (id: string) => void }) {
+  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [text, setText] = useState("");
+  const [repo, setRepo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [firstMessage, setFirstMessage] = useState<{ id: string; text: string } | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!threadId) return;
+    try {
+      setDetail(await api<SessionDetail>(`/sessions/${threadId}`));
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [threadId]);
+
+  const { events, connected } = useSessionEvents(threadId, refresh);
+  useEffect(() => {
+    setDetail(null);
+    setError("");
+    refresh();
+  }, [threadId, refresh]);
+
+  const pending = detail?.pending_interrupt ?? null;
+  const status = detail?.session.status;
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (!threadId) {
+        const r = await api<{ thread_id: string }>("/sessions", {
+          method: "POST",
+          body: JSON.stringify({ message: text, target: repo ? { repo } : null }),
+        });
+        setFirstMessage({ id: r.thread_id, text });
+        onCreated(r.thread_id);
+      } else {
+        await api(`/sessions/${threadId}/messages`, { method: "POST", body: JSON.stringify({ message: text }) });
+      }
+      setText("");
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const decide = async (card: ApprovalPayload, decision: "approve" | "reject") => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/sessions/${threadId}/decisions`, {
+        method: "POST",
+        body: JSON.stringify({ action_id: card.action_id, kind: card.kind, decision }),
+      });
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  const waitingFollowup = pending?.type === "followup_required";
+  const canType = !threadId || waitingFollowup;
+
+  return (
+    <div className="stack">
+      {threadId && (
+        <p className="muted">
+          Session {threadId.slice(0, 8)} · {status ?? "…"} · {connected ? "live" : "reconnecting…"}
+        </p>
+      )}
+      <MessageList userMessage={firstMessage?.id === threadId ? firstMessage.text : null} events={events} />
+      {pending?.type === "approval_required" && (
+        <div className="pinned">
+          <ApprovalCard payload={pending as ApprovalPayload} busy={busy} onDecide={(d) => decide(pending as ApprovalPayload, d)} />
+        </div>
+      )}
+      {error && <p role="alert" className="bad">{error}</p>}
+      <form className="composer" onSubmit={send}>
+        {!threadId && (
+          <input aria-label="repository path" placeholder="Repository path (for GitHub problems)" value={repo} onChange={(e) => setRepo(e.target.value)} />
+        )}
+        <div className="row">
+          <input
+            aria-label="message"
+            placeholder={!threadId ? "Describe the problem…" : waitingFollowup ? "Type “fix it” to continue…" : "Waiting…"}
+            value={text}
+            disabled={!canType || busy}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button type="submit" disabled={!canType || busy}>Send</button>
+        </div>
+      </form>
+    </div>
+  );
+}

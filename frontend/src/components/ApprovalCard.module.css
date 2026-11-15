@@ -1,0 +1,12 @@
+.card { border: 2px solid var(--accent); background: var(--card); border-radius: 10px; padding: 14px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.risk { font-size: 0.75rem; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); }
+.low { color: var(--ok); } .medium { color: var(--warn); } .high { color: var(--bad); }
+.desc { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+.label { color: var(--muted); font-size: 0.8rem; margin-right: 4px; }
+.undo { color: var(--ok); font-size: 0.85rem; } .noundo { color: var(--bad); font-size: 0.85rem; font-weight: 600; }
+.actions { display: flex; gap: 10px; }
+.actions button { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid var(--border); font-size: 1rem; cursor: pointer; }
+.approve { background: var(--ok); color: #fff; border-color: var(--ok); }
+.reject { background: transparent; color: var(--bad); border-color: var(--bad); }
+.actions button:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -12,3 +12,4 @@ artifacts/
 *.db
 .coverage
 qdrant_local/
+frontend/dist/

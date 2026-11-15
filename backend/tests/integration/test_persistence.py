@@ -133,3 +133,9 @@ def test_plugin_enabled_flag_persists(tmp_path):
     reg2 = build_registry({"github"})
     sync_plugins(sf, reg2)
     assert reg2.is_enabled("aws")
+
+
+def test_migrate_creates_missing_data_directory(tmp_path):
+    url = f"sqlite:///{tmp_path / 'nested' / 'dir' / 'app.db'}"
+    migrate(url)
+    assert (tmp_path / "nested" / "dir" / "app.db").exists()

@@ -42,6 +42,8 @@ def migrate(url: str) -> None:
 
     from alembic import command
 
+    if url.startswith("sqlite:///") and ":memory:" not in url:
+        Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     root = Path(__file__).resolve().parents[3]
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "alembic"))
