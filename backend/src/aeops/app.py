@@ -7,6 +7,7 @@ from pathlib import Path
 from aeops.config import Settings, get_settings
 from aeops.llm.client import LLMClient
 from aeops.llm.router_llm import make_llm_classifier
+from aeops.plugins.aws.adapter import AwsAdapter
 from aeops.plugins.context import Runtime
 from aeops.plugins.github.adapter import GitHubAdapter
 from aeops.plugins.registry import PluginRegistry
@@ -19,8 +20,8 @@ def build_registry(enabled: set[str] | None = None) -> PluginRegistry:
     reg = PluginRegistry()
     on = enabled if enabled is not None else {"github", "aws", "database"}
     reg.register(GitHubAdapter(), enabled="github" in on)
-    for name in ("aws", "database"):
-        reg.register(StubAdapter(_PLUGINS / name / "manifest.yaml"), enabled=name in on)
+    reg.register(AwsAdapter(), enabled="aws" in on)
+    reg.register(StubAdapter(_PLUGINS / "database" / "manifest.yaml"), enabled="database" in on)
     return reg
 
 

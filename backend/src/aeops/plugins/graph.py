@@ -31,7 +31,6 @@ def build_plugin_graph(
     adapter: PluginAdapter, rt: Runtime
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     name = adapter.manifest.name
-    max_retries = adapter.manifest.max_verify_retries
 
     def pc(state: EngineState) -> dict[str, Any]:
         return dict(state.get("plugin_context", {}).get(name, {}))
@@ -41,7 +40,11 @@ def build_plugin_graph(
 
     def ctx(state: EngineState) -> ToolContext:
         return ToolContext(
-            rt, state["thread_id"], name, knowledge_hint=state.get("knowledge_summary")
+            rt,
+            state["thread_id"],
+            name,
+            knowledge_hint=state.get("knowledge_summary"),
+            target=dict(state.get("target", {})),
         )
 
     def reply(text: str) -> list[str]:
@@ -321,7 +324,7 @@ def build_plugin_graph(
         p = pc(s)
         if p.get("verified"):
             return "end"
-        return "retry" if p.get("retries", 0) <= max_retries else "revert"
+        return "retry" if p.get("retries", 0) <= adapter.manifest.max_verify_retries else "revert"
 
     g.add_conditional_edges(
         "verify", after_verify, {"end": END, "retry": "propose", "revert": "revert_prepare"}

@@ -62,8 +62,10 @@ class ToolContext:
         approved_action: str | None = None,
         approved_kind: str | None = None,
         knowledge_hint: str | None = None,
+        target: dict[str, Any] | None = None,
     ) -> None:
         self.knowledge_hint = knowledge_hint
+        self.target: dict[str, Any] = target or {}
         self._rt = rt
         self.thread_id = thread_id
         self.plugin = plugin
@@ -85,6 +87,7 @@ class ToolContext:
             approved_action=action_id,
             approved_kind=kind,
             knowledge_hint=self.knowledge_hint,
+            target=self.target,
         )
 
     def require_approval(self, kind: str) -> str:
