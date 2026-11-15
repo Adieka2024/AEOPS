@@ -10,6 +10,15 @@ same workflow, with gates owned by the framework:
 `diagnose -> propose (+stored undo) -> APPROVAL -> commit-time check -> execute -> verify -> (revert with APPROVAL)`.
 Design: docs/architecture.md. Research framing: docs/research.md. API: docs/api.md.
 
+## Security rules added after review
+- Repository code (pytest/conftest) only runs through `plugins/github/sandbox.py`; never call
+  subprocess on user repos directly. Diagnosis for databases must use read-only sessions and a
+  single SELECT (`validate_query`).
+- Guardrails (`github/guardrails.py`) run before an approval is requested. Approvals carry an
+  expiry; expiry is enforced at execute time like the digest and fingerprint.
+- There is no automatic verify retry (it could lose the original state); failed verify -> revert gate.
+- Tests: `PYTEST_SANDBOX=auto` works on macOS; set it to `none` on Linux without bubblewrap.
+
 ## Non-negotiable rules (each has a test; do not weaken the tests)
 1. Nothing executes or reverts without an approved record in `approvals`. No auto-approve,
    bypass flag or "trusted" mode in `src/aeops`. The only auto-approver is in `eval/` and

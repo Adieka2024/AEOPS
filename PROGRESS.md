@@ -31,6 +31,13 @@ Last updated: 2026-11-15
 - 2026-11-15: decisions are written by the framework's record node after resume (single write path).
 - 2026-11-15: uv + Python 3.12; embeddings behind an interface (hash fake in tests); fastembed optional.
 
+## Review fixes done (2026-11-15)
+Sandboxed repo tests (macOS verified), repo allow-list, production config guard, encrypted file
+secret store, no in-memory credential storage in production, approval expiry, patch guardrails,
+recall off by default, UI restyled (sidebar, centred conversation, rounded composer; checked by hand at desktop and 375 px).
+Deliberately NOT done: PR/branch delivery, larger eval, scoped fingerprints, risk-tier typed
+confirmation, FR-named tests, real Vault/Docker/real-LLM runs, Linux bwrap verification.
+
 ## Known issues / not verified
 - Not verified: real LLM path (no API key), fastembed model download, real Vault server, real AWS account, Docker Compose (no Docker daemon), Playwright end-to-end (not written).
 - Fault coverage in eval is small (4 faults) and model-free; see docs/evaluation.md limits.

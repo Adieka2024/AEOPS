@@ -5,6 +5,7 @@
 .low { color: var(--ok); } .medium { color: var(--warn); } .high { color: var(--bad); }
 .desc { font-weight: 600; margin: 8px 0 4px; overflow-wrap: anywhere; }
 .label { color: var(--muted); font-size: .78rem; margin-right: 4px; }
+.card p .label:not(:first-child) { margin-left: 12px; }
 .card p { margin: 4px 0; }
 .undo { color: var(--ok); font-size: .85rem; } .noundo { color: var(--bad); font-size: .85rem; font-weight: 600; }
 .actions { display: flex; gap: 10px; margin-top: 10px; }

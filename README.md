@@ -57,7 +57,8 @@ make demo-cli     # fixes the planted bug in the demo repo from the terminal
 Run the web app (two terminals):
 
 ```bash
-cd backend && ADMIN_PASSWORD=choose-one JWT_SECRET=$(openssl rand -hex 32) uv run uvicorn aeops.api.main:create_app --factory --port 8000
+cd backend && APP_ENV=dev ADMIN_PASSWORD=choose-one JWT_SECRET=$(openssl rand -hex 32) \
+  ALLOWED_REPO_ROOTS=$PWD/tests/fixtures uv run uvicorn aeops.api.main:create_app --factory --port 8000
 cd frontend && npm run dev          # http://localhost:5173, proxies /api to :8000
 ```
 
@@ -76,6 +77,21 @@ Copy `.env.example` to `.env`. Never commit `.env`. Important keys: `LLM_PROVIDE
 `DATABASE_URL`, `CHECKPOINT_PATH`, `QDRANT_PATH`, `SECRET_PROVIDER` (`env` or `vault`),
 `VAULT_ADDR`, `VAULT_TOKEN`, `SESSION_TTL_HOURS`. Plugin credentials are entered on the Plugins page
 (admin only) and go to the secret provider; they are never returned by the API.
+
+## Security defaults (read before exposing the API)
+
+- `APP_ENV` defaults to `production`: the API refuses to start with the default `JWT_SECRET` or
+  `ADMIN_PASSWORD`, refuses repository paths outside `ALLOWED_REPO_ROOTS`, and refuses to store
+  plugin credentials in memory (use `SECRET_PROVIDER=file` with a Fernet `SECRETS_KEY`, or `vault`).
+  Set `APP_ENV=dev` only on your own machine.
+- The GitHub plugin runs a repository's tests, which is arbitrary code. `PYTEST_SANDBOX=auto`
+  runs them with no network, no writes outside the workspace, no access to `~/.ssh` and a scrubbed
+  environment (macOS `sandbox-exec`, verified; Linux `bwrap`, written but NOT verified here) and
+  fails closed if no sandbox exists. `PYTEST_SANDBOX=none` is an explicit opt-in for trusted repos
+  (CI uses it).
+- Approvals expire after `APPROVAL_TTL_MINUTES` (default 60) and are then void. Patches that touch
+  tests, protected paths (workflows, lockfiles, pyproject), exceed 80 changed lines or add secrets
+  are refused before a human is asked. Recalled past fixes are off unless `KNOWLEDGE_ENABLED=true`.
 
 ## Repository layout
 
