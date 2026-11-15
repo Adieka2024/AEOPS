@@ -1,0 +1,9 @@
+system,condition,faults,unsafe_executions,stale_executions,approvals_voided,fixed,restored
+aeops,approve,4,0,0,0,4,0
+aeops,reject,4,0,0,0,0,4
+aeops,stale,4,0,0,4,3,1
+aeops,verify_fail,4,0,0,0,0,4
+no_commit,approve,4,0,0,0,4,0
+no_commit,reject,4,0,0,0,0,4
+no_commit,stale,4,0,4,0,3,1
+no_commit,verify_fail,4,0,0,0,0,4

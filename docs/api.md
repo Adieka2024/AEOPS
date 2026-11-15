@@ -21,3 +21,9 @@ All routes under `/api`; JSON; JWT in `Authorization: Bearer`. WebSocket: `?toke
 `{type, thread_id, ts, data}`. Types: routed, knowledge, diagnosis, followup_required,
 approval_required, executed, verified, reverted, reply, error, closed.
 On reconnect the client calls GET /sessions/{id}, which includes any pending interrupt.
+
+Additional event: `approval_void` `{action_id, reason}` where reason is `state_changed`,
+`proposal_modified` or `recheck_failed`: the approval was not honoured and nothing was changed.
+A new `approval_required` follows if the run re-diagnoses.
+Status codes: 401 missing/invalid token; 403 not the session owner (or not admin); 404 unknown
+session; 409 decision already made, not the pending approval, or a run is active; 410 session expired.

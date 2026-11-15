@@ -6,21 +6,38 @@ Last updated: 2026-11-15
 | Phase | Status |
 |---|---|
 | P0 Bootstrap | done |
-| P1 State, registry, router | done |
-| P2 Gate + plugin graph + engine | done (safety suite green) |
-| P3 GitHub plugin + CLI | done (TC1-TC5 as tests/plugins/test_github.py) |
-| P4 Persistence + audit | done (restart-resume test passes) |
-| P5 API + WS | done (401/403/409/410 + WS tests) |
-| P6 Web UI | done (Vitest 7 tests; manually verified in browser pane at 375px and 1280px incl. refresh while approval pending; Playwright e2e NOT written) |
-| P7 Secrets | done (canary test; Vault verified only against a fake hvac client) |
-| P8 Tiers + knowledge | done (hash embedder in tests; fastembed unverified) |
-| P9-P13 | not started |
+| P1 State, registry, router, intent, planner | done |
+| P2 Gate, plugin graph, engine | done; safety suite green |
+| P3 GitHub plugin, demo repo, CLI | done; TC1-TC5 in tests/plugins/test_github.py |
+| P4 Persistence, audit | done; restart-while-waiting test passes |
+| P5 API + WebSocket | done; 401/403/409/410 + WS tests |
+| P6 Web UI | done; 7 Vitest tests; flow checked by hand in a browser at 375 and 1280 px incl. refresh with a pending approval |
+| P7 Secrets | done; canary test; Vault tested only against a fake client |
+| P8 LLM tiers + knowledge | done with HashEmbedder in tests |
+| P9 AWS plugin | done on moto |
+| P10 Database plugin | done; verified against a real local PostgreSQL 18 cluster |
+| Commit-time validation (research contribution) | done; tests in tests/integration/test_engine.py |
+| P11 Parallel stages, resource locks, PR mode | NOT started (future work) |
+| P12 Evaluation | harness + 4-fault results done (docs/evaluation.md); SWE-bench subset and real-model runs NOT done |
+| P13 Docker/deploy hardening | NOT done (no Docker daemon available during development) |
 
-## Decisions
-- 2026-11-15: uv + Python 3.12; embeddings behind an interface (fake in tests); Postgres tests behind a marker.
-- build_plugin_graph lives in plugins/graph.py (not base.py) so base.py stays contracts-only for mypy.
-- GitHub plugin edits a per-session workspace copy (artifacts/<thread>/workspace) and writes fix.patch; the user's checkout is never edited (PR mode deferred).
-- Approval decisions are written by the framework's `record_*` node after the interrupt resumes (one write path).
+## Decisions (newest first)
+- 2026-11-15: approvals are bound to a proposal digest + state fingerprint, re-checked at execute (research contribution, docs/research.md).
+- 2026-11-15: parallel stages deferred; multi-plugin plans run one plugin per stage in default order.
+- 2026-11-15: build_plugin_graph lives in plugins/graph.py so base.py stays contracts-only for mypy.
+- 2026-11-15: GitHub plugin edits a per-session workspace copy and writes fix.patch; the user's checkout is never edited.
+- 2026-11-15: decisions are written by the framework's record node after resume (single write path).
+- 2026-11-15: uv + Python 3.12; embeddings behind an interface (hash fake in tests); fastembed optional.
 
 ## Known issues / not verified
-- Docker daemon not running: Postgres/Vault/Qdrant-server paths are unverified.
+- Not verified: real LLM path (no API key), fastembed model download, real Vault server, real AWS account, Docker Compose (no Docker daemon), Playwright end-to-end (not written).
+- Fault coverage in eval is small (4 faults) and model-free; see docs/evaluation.md limits.
+- GitHub plugin copies and runs pytest on a user-supplied path: only expose the API to trusted users, or add an allow-list of repo roots.
+- JWT secret and admin password default to dev values: set them in `.env` for anything shared.
+- Database `cancel` only helps for running statements, not idle-in-transaction sessions (documented in docs/plugins.md).
+
+## Next steps (suggested owners in CONTRIBUTING.md)
+1. Real-model runs and a SWE-bench Lite subset (needs an API key and budget).
+2. Parallel stages with resource locks (design in docs/research.md section 7).
+3. Docker Compose + production profile; Playwright happy path; CI on a Postgres service.
+4. Literature review to finish docs/research.md section 3.
