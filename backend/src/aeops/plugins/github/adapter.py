@@ -135,15 +135,29 @@ class GitHubAdapter:
             )
         )
         check_patch(target, diff)
+        branch = None
+        deliver = ctx.target.get("deliver")
+        if deliver == "branch":
+            repo = Path(ctx.target["repo"]).resolve()
+            if not tools.is_git_repo(repo):
+                raise ProposalRefused(
+                    "deliver=branch needs a git repository with at least one commit"
+                )
+            branch = f"aeops/{ctx.thread_id[:8]}"
+            if tools.branch_exists(repo, branch):
+                raise ProposalRefused(f"branch {branch} already exists")
+        elif deliver:
+            raise ProposalRefused(f"unknown deliver mode {deliver!r}")
+        where = f" and commit it to new branch {branch} in your repository" if branch else ""
         return Proposal(
-            description=f"Patch {target}: {reply.get('explanation', 'fix failing tests')}",
+            description=f"Patch {target}{where}: {reply.get('explanation', 'fix failing tests')}",
             diff_or_command=diff,
             reason=str(reply.get("explanation", "")),
             risk_level="low",
             resources=[f"repo:{target}"],
-            revert_action={"file": target, "original_content": original},
+            revert_action={"file": target, "original_content": original, "branch": branch},
             revertible=True,
-            payload={"file": target, "content": new},
+            payload={"file": target, "content": new, "branch": branch},
         )
 
     def execute(self, ctx: Any, proposal: Proposal) -> ExecResult:
@@ -151,6 +165,15 @@ class GitHubAdapter:
         ws = self._workspace(ctx)
         (ws / proposal.payload["file"]).write_text(proposal.payload["content"])
         patch = ctx.write_artifact("fix.patch", proposal.diff_or_command)
+        branch = proposal.payload.get("branch")
+        if branch:
+            tools.commit_to_new_branch(
+                Path(ctx.target["repo"]).resolve(),
+                branch,
+                proposal.payload["file"],
+                proposal.payload["content"],
+                f"fix: {proposal.description[:60]}\n\nProposed by AEOps; approved by a human.",
+            )
         return ExecResult(
             ok=True, detail=f"patched {proposal.payload['file']} in workspace", output_ref=patch
         )
@@ -165,4 +188,6 @@ class GitHubAdapter:
         ctx.require_approval("revert")
         ra = proposal.revert_action or {}
         (self._workspace(ctx) / ra["file"]).write_text(ra["original_content"])
+        if ra.get("branch"):
+            tools.delete_branch(Path(ctx.target["repo"]).resolve(), ra["branch"])
         return ExecResult(ok=True, detail=f"restored {ra['file']}")

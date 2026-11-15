@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from aeops.plugins.github.sandbox import wrap_command
@@ -145,3 +146,64 @@ def fingerprint_scoped(repo: Path) -> str:
         h.update(rel.encode())
         h.update((repo / rel).read_bytes())
     return h.hexdigest()[:16]
+
+
+def _git(repo: Path, *args: str) -> str:
+    """Run git with hooks disabled (repository hooks are untrusted code)."""
+    proc = subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {proc.stderr.strip()[:200]}")
+    return proc.stdout
+
+
+def is_git_repo(repo: Path) -> bool:
+    try:
+        _git(repo, "rev-parse", "--verify", "HEAD")
+        return True
+    except (RuntimeError, OSError):
+        return False
+
+
+def branch_exists(repo: Path, branch: str) -> bool:
+    try:
+        _git(repo, "rev-parse", "--verify", f"refs/heads/{branch}")
+        return True
+    except RuntimeError:
+        return False
+
+
+def commit_to_new_branch(
+    repo: Path, branch: str, rel_file: str, content: str, message: str
+) -> None:
+    """Create ``branch`` from HEAD with one commit. The checkout and working tree are untouched."""
+    wt = Path(tempfile.mkdtemp(prefix="aeops-wt-"))
+    shutil.rmtree(wt)
+    _git(repo, "worktree", "add", "-q", "-b", branch, str(wt), "HEAD")
+    try:
+        (wt / rel_file).write_text(content)
+        _git(wt, "add", "--", rel_file)
+        _git(
+            wt,
+            "-c",
+            "user.name=AEOps",
+            "-c",
+            "user.email=aeops@localhost",
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            message,
+        )
+    finally:
+        _git(repo, "worktree", "remove", "--force", str(wt))
+
+
+def delete_branch(repo: Path, branch: str) -> None:
+    if branch_exists(repo, branch):
+        _git(repo, "branch", "-D", branch)
