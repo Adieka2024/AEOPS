@@ -38,7 +38,7 @@ test("has exactly Approve and Reject buttons and reports the decision", async ()
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Approve", "Reject"]);
   await userEvent.click(screen.getByRole("button", { name: "Approve" }));
   await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-  expect(onDecide.mock.calls).toEqual([["approve"], ["reject"]]);
+  expect(onDecide.mock.calls).toEqual([["approve", undefined], ["reject"]]);
 });
 
 test("buttons are disabled while a decision is in flight", () => {
@@ -60,5 +60,5 @@ test("high-risk approval is disabled until the confirmation code is typed", asyn
   await userEvent.click(approve);
   expect(onDecide).toHaveBeenCalledWith("approve", "def456");
   await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-  expect(onDecide).toHaveBeenLastCalledWith("reject", undefined);
+  expect(onDecide).toHaveBeenLastCalledWith("reject");
 });
