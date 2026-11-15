@@ -49,7 +49,22 @@ def run_pytest(workspace: Path, save_to: Path | None = None) -> tuple[int, str]:
     """Run pytest; return (exit_code, last 3000 chars). Full output goes to ``save_to``."""
     try:
         cmd, env = wrap_command(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-header"],
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "--no-header",
+                # never inherit configuration from a parent directory (the app's own pyproject)
+                "-c",
+                "/dev/null",
+                "--rootdir",
+                str(workspace.resolve()),
+                "--confcutdir",
+                str(workspace.resolve()),
+            ],
             workspace.resolve(),
         )
         proc = subprocess.run(

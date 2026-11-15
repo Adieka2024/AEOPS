@@ -88,3 +88,15 @@ def test_peek():
     monkeypatch.chdir(app)
     code, tail = tools.run_pytest(ws)
     assert "SEEN: []" in tail, tail
+
+
+def test_pytest_ignores_config_in_parent_directories(tmp_path):
+    """A pyproject.toml above the workspace (like the app's own) must not change how tests run."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pytest.ini_options]\ntestpaths = ['nonexistent']\naddopts = '--no-such-option'\n"
+    )
+    ws = tmp_path / "artifacts" / "t" / "workspace"
+    ws.mkdir(parents=True)
+    (ws / "test_a.py").write_text("def test_a():\n    assert 1 == 2\n")
+    code, tail = tools.run_pytest(ws)
+    assert code == 1 and "assert 1 == 2" in tail, (code, tail)
